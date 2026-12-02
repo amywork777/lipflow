@@ -6,6 +6,7 @@ subword RNN language model, decoded with ESPnet's batch beam search.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import platform
@@ -19,7 +20,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from espnet.asr.asr_utils import add_results_to_json, get_model_conf, torch_load  # noqa: E402
+from espnet.asr.asr_utils import add_results_to_json, get_model_conf  # noqa: E402
 from espnet.nets.batch_beam_search import BatchBeamSearch  # noqa: E402
 from espnet.nets.lm_interface import dynamic_import_lm  # noqa: E402
 from espnet.nets.pytorch_backend.e2e_asr_transformer import E2E  # noqa: E402
@@ -29,6 +30,33 @@ MODEL_FPS = 25
 PERSONAL_LM_WEIGHT = 0.2
 MODELS = os.path.join(ROOT, "models")
 _MEAN, _STD = 0.421, 0.165
+
+
+@contextlib.contextmanager
+def _skip_init():
+    """Build modules without random initialisation, when every weight is loaded right after:
+    filling 240M parameters with random numbers took most of the model's construction time."""
+    names = ("uniform_", "normal_", "kaiming_uniform_", "kaiming_normal_", "xavier_uniform_",
+             "xavier_normal_", "trunc_normal_")
+    saved = {n: getattr(torch.nn.init, n) for n in names}
+    for n in names:
+        setattr(torch.nn.init, n, lambda tensor, *a, **k: tensor)
+    try:
+        yield
+    finally:
+        for n, f in saved.items():
+            setattr(torch.nn.init, n, f)
+
+
+def _load_weights(module: torch.nn.Module, path: str, mmap: bool = False):
+    """Load a state dict into a module built under _skip_init (strict: every weight must be there).
+    mmap only for the downloaded models, which are never rewritten in place: the weights are then
+    the file's pages instead of a second copy in memory."""
+    state = torch.load(path, map_location="cpu", weights_only=True, mmap=mmap)
+    try:
+        module.load_state_dict(state, assign=True)
+    except TypeError:  # a module overriding load_state_dict(d) without the keyword
+        module.load_state_dict(state)
 
 
 def apple_gpu() -> bool:
@@ -61,9 +89,9 @@ class LipReader:
         self.token_list = ["<blank>"] + [l.split()[0] for l in open(units, encoding="utf-8").read().splitlines()] + ["<eos>"]
         odim = len(self.token_list)
 
-        self.model = E2E(odim, args)
-        state = torch.load(os.path.join(MODELS, "vsr", "model.pth"), map_location="cpu", weights_only=True)
-        self.model.load_state_dict(state)
+        with _skip_init():
+            self.model = E2E(odim, args)
+        _load_weights(self.model, os.path.join(MODELS, "vsr", "model.pth"), mmap=True)
         # Your face: a fine-tuned copy of the visual model from onboarding (only the changed tensors)
         self.personal_vsr = False
         from .paths import PERSONAL_LM, PERSONAL_VSR
@@ -80,8 +108,9 @@ class LipReader:
             lm_path = os.path.join(MODELS, "lm", "model.pth")
             lm_args = get_model_conf(lm_path, os.path.join(MODELS, "lm", "model.json"))
             lm_class = dynamic_import_lm(getattr(lm_args, "model_module", "default"), lm_args.backend)
-            lm = lm_class(odim, lm_args)
-            torch_load(lm_path, lm)
+            with _skip_init():
+                lm = lm_class(odim, lm_args)
+            _load_weights(lm, lm_path, mmap=True)
             lm.eval()
         scorers["lm"] = lm
         # How you talk: a copy of the LM fine-tuned on your phrases (lipflow train-lm), scored
@@ -89,8 +118,9 @@ class LipReader:
         plm = None
         pl = PERSONAL_LM
         if lm is not None and personal and os.path.exists(pl):
-            plm = lm_class(odim, lm_args)
-            plm.load_state_dict(torch.load(pl, map_location="cpu", weights_only=True))
+            with _skip_init():
+                plm = lm_class(odim, lm_args)
+            _load_weights(plm, pl)  # no mmap: train-lm rewrites this file
             plm.eval()
         self.personal_lm = plm is not None
         pw = PERSONAL_LM_WEIGHT if personal_weight is None else personal_weight

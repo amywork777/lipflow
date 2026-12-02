@@ -15,7 +15,7 @@ import time
 import numpy as np
 import torch
 
-from .vsr import MODELS, LipReader
+from .vsr import MODELS, LipReader, _skip_init
 
 AV_DIR = os.path.join(MODELS, "av")
 SAMPLES_PER_FRAME = 640  # 16 kHz / 25 fps
@@ -61,7 +61,8 @@ class AVReader(LipReader):
         cfg = json.load(open(os.path.join(AV_DIR, "config.json"), encoding="utf-8"))
         args = argparse.Namespace(**cfg, report_cer=False, report_wer=False, char_list=None,
                                   sym_space=" ", sym_blank="<blank>")
-        av = AVE2E(cfg["odim"], args)
+        with _skip_init():  # every weight is loaded just below
+            av = AVE2E(cfg["odim"], args)
         sd = {k[len("avsr."):]: v for k, v in load_file(os.path.join(AV_DIR, "model.safetensors")).items()}
         av.load_state_dict(sd)
         av.eval()
