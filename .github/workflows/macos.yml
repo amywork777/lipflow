@@ -32,6 +32,32 @@ jobs:
         run: uv run lipflow doctor; exit 0
       - name: Lip-read a sample video end to end
         run: uv run lipflow file samples/2016-03-12.mov --start 20.4 --end 28.1 --cleanup basic
+      - name: "Temporary: speed vs main on the same runner (Apple Silicon)"
+        if: matrix.os == 'macos-15'
+        run: |
+          git fetch -q --depth=1 origin main
+          mkdir -p "$RUNNER_TEMP/main" && git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/main"
+          ln -s "$PWD/models" "$RUNNER_TEMP/main/models" && ln -s "$PWD/samples" "$RUNNER_TEMP/main/samples"
+          cat > "$RUNNER_TEMP/ab.py" <<'PY'
+          import hashlib, os, sys, time
+          sys.path.insert(0, os.environ["LF"])
+          import torch
+          from lipflow import bench
+          from lipflow.vsr import LipReader
+          items = bench.build()[:10]
+          t = time.perf_counter(); r = LipReader(beam_size=4, personal=False); t_load = time.perf_counter() - t
+          r.warmup(); t_ready = time.perf_counter() - t
+          enc_s = beam_s = 0.0; out = []
+          for it in items:
+              t = time.perf_counter(); e = r.encode(it["rois"]); enc_s += time.perf_counter() - t
+              t = time.perf_counter(); out.append(r.beam_search(e, nbest=5)); beam_s += time.perf_counter() - t
+          h = hashlib.md5(repr(out).encode()).hexdigest()[:8]
+          print(f"{os.environ['TAG']:6s} encoder={r.enc_device} load={t_load:.2f}s ready={t_ready:.2f}s encode={enc_s:.2f}s beam={beam_s:.2f}s nbest-hash={h}")
+          PY
+          for i in 1 2 3; do
+            TAG=main LF="$RUNNER_TEMP/main" uv run python "$RUNNER_TEMP/ab.py" 2>/dev/null
+            TAG=branch LF="$PWD" uv run python "$RUNNER_TEMP/ab.py" 2>/dev/null
+          done
       - name: Build the app bundle (launcher compiled for this Mac's architecture)
         run: |
           uv run python scripts/make_app.py --dest "$RUNNER_TEMP"
