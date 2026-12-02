@@ -48,15 +48,13 @@ def _skip_init():
             setattr(torch.nn.init, n, f)
 
 
-def _load_weights(module: torch.nn.Module, path: str, mmap: bool = False):
+def _load_weights(module: torch.nn.Module, path: str):
     """Load a state dict into a module built under _skip_init (strict: every weight must be there).
-    mmap only for the downloaded models, which are never rewritten in place: the weights are then
-    the file's pages instead of a second copy in memory."""
-    state = torch.load(path, map_location="cpu", weights_only=True, mmap=mmap)
-    try:
-        module.load_state_dict(state, assign=True)
-    except TypeError:  # a module overriding load_state_dict(d) without the keyword
-        module.load_state_dict(state)
+
+    Copied into the module's own tensors rather than memory-mapped and assigned: either of those
+    keeps the checkpoint's memory instead of freeing it, and glibc then hands every encode fresh
+    pages (~1M page faults per 20 clips, 10-15% slower encoding) instead of reusing freed heap."""
+    module.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
 
 
 def apple_gpu() -> bool:
@@ -91,7 +89,7 @@ class LipReader:
 
         with _skip_init():
             self.model = E2E(odim, args)
-        _load_weights(self.model, os.path.join(MODELS, "vsr", "model.pth"), mmap=True)
+        _load_weights(self.model, os.path.join(MODELS, "vsr", "model.pth"))
         # Your face: a fine-tuned copy of the visual model from onboarding (only the changed tensors)
         self.personal_vsr = False
         from .paths import PERSONAL_LM, PERSONAL_VSR
@@ -110,7 +108,7 @@ class LipReader:
             lm_class = dynamic_import_lm(getattr(lm_args, "model_module", "default"), lm_args.backend)
             with _skip_init():
                 lm = lm_class(odim, lm_args)
-            _load_weights(lm, lm_path, mmap=True)
+            _load_weights(lm, lm_path)
             lm.eval()
         scorers["lm"] = lm
         # How you talk: a copy of the LM fine-tuned on your phrases (lipflow train-lm), scored
@@ -120,7 +118,7 @@ class LipReader:
         if lm is not None and personal and os.path.exists(pl):
             with _skip_init():
                 plm = lm_class(odim, lm_args)
-            _load_weights(plm, pl)  # no mmap: train-lm rewrites this file
+            _load_weights(plm, pl)
             plm.eval()
         self.personal_lm = plm is not None
         pw = PERSONAL_LM_WEIGHT if personal_weight is None else personal_weight

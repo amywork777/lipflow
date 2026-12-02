@@ -253,8 +253,8 @@ Lip-read a video file: `uv run lipflow file talk.mp4 --start 10 --end 20`
   beam search 1.55× faster.
 - **While you talk:** each live preview keeps the mouth crops and front-end features that can no
   longer change, so letting go leaves only the last ~20 frames, the Conformer and the search (half
-  the encoder's work at release on a CPU). The models load memory-mapped, without random init
-  first: ready in under a second, ~800 MB less memory.
+  the encoder's work at release on a CPU). The models are built without random init first (every
+  weight is loaded right after), so the model is ready about 40% sooner.
 
 Accuracy on held-out news footage (public-domain White House addresses), raw model output:
 
