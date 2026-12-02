@@ -29,4 +29,8 @@ if [[ "${1:-}" == "--samples" ]]; then
   C=https://upload.wikimedia.org/wikipedia/commons/transcoded
   get "$C/c/ce/2016-03-12_President_Obama%27s_Weekly_Address.webm/2016-03-12_President_Obama%27s_Weekly_Address.webm.360p.mpeg4.mov" samples/2016-03-12.mov
   get "$C/2/29/2017-01-07_President_Obama%27s_Weekly_Address.webm/2017-01-07_President_Obama%27s_Weekly_Address.webm.360p.mpeg4.mov" samples/2017-01-07.mov
+  # Their English subtitles: the sentence-level accuracy benchmark (lipflow bench) reads against them
+  T="https://commons.wikimedia.org/w/index.php?action=raw&title=TimedText:"
+  get "${T}2016-03-12_President_Obama%27s_Weekly_Address.webm.en.srt" samples/2016-03-12.srt
+  get "${T}2017-01-07_President_Obama%27s_Weekly_Address.webm.en.srt" samples/2017-01-07.srt
 fi

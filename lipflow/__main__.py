@@ -1,4 +1,4 @@
-"""lipflow [run] | lipflow file VIDEO | lipflow doctor"""
+"""lipflow [run] | lipflow file VIDEO | lipflow doctor | lipflow bench"""
 from __future__ import annotations
 
 import argparse
@@ -56,6 +56,10 @@ def main(argv=None):
     f.add_argument("--cleanup", default="auto", choices=["auto", "claude", "codex", "local", "ollama", "basic", "none"])
 
     sub.add_parser("doctor", help="check permissions, camera and model files")
+    b = sub.add_parser("bench", help="measure accuracy and speed on the sample sentences (needs --samples)")
+    b.add_argument("--beam", type=int, default=4, help="beam size (the app's default is 4)")
+    b.add_argument("--limit", type=int, default=0, help="only the first N sentences")
+    b.add_argument("--personal", action="store_true", help="include your face and phrase models")
     sub.add_parser("onboard", help="open the setup window (permissions, Wispr import, train on your face)")
     sub.add_parser("train-lm", help="fine-tune the language model on your imported phrases")
     w = sub.add_parser("import-wispr", help="learn your phrasing from your Wispr Flow history (stays local)")
@@ -71,7 +75,7 @@ def main(argv=None):
 
     TRIGGERS = {"trigger-toggle", "trigger-start", "trigger-stop", "trigger-cancel", "trigger"}
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv or argv[0] not in ({"run", "file", "doctor", "import-wispr", "onboard", "train-lm", "-h", "--help"} | TRIGGERS):
+    if not argv or argv[0] not in ({"run", "file", "doctor", "bench", "import-wispr", "onboard", "train-lm", "-h", "--help"} | TRIGGERS):
         argv.insert(0, "run")
     args = p.parse_args(argv)
     cmd = args.cmd
@@ -121,6 +125,13 @@ def main(argv=None):
     elif cmd == "doctor":
         from .doctor import doctor
         sys.exit(doctor())
+    elif cmd == "bench":
+        from .bench import run as bench
+        try:
+            bench(beam=args.beam, limit=args.limit, personal=args.personal)
+        except FileNotFoundError as e:
+            print(e, file=sys.stderr)
+            sys.exit(1)
     else:
         Options, run = _app()
         camera = int(args.camera) if args.camera.isdigit() else args.camera

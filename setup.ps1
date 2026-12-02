@@ -41,6 +41,9 @@ if ($Samples) {
     $C = "https://upload.wikimedia.org/wikipedia/commons/transcoded"
     Get-File "$C/c/ce/2016-03-12_President_Obama%27s_Weekly_Address.webm/2016-03-12_President_Obama%27s_Weekly_Address.webm.360p.mpeg4.mov" "samples/2016-03-12.mov"
     Get-File "$C/2/29/2017-01-07_President_Obama%27s_Weekly_Address.webm/2017-01-07_President_Obama%27s_Weekly_Address.webm.360p.mpeg4.mov" "samples/2017-01-07.mov"
+    $T = "https://commons.wikimedia.org/w/index.php?action=raw&title=TimedText:"
+    Get-File "${T}2016-03-12_President_Obama%27s_Weekly_Address.webm.en.srt" "samples/2016-03-12.srt"
+    Get-File "${T}2017-01-07_President_Obama%27s_Weekly_Address.webm.en.srt" "samples/2017-01-07.srt"
 }
 
 if (-not $NoShortcut) {
