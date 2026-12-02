@@ -243,9 +243,18 @@ Lip-read a video file: `uv run lipflow file talk.mp4 --start 10 --end 20`
   training mean face, then 96×96 grayscale mouth crops are resampled to the 25 fps the model expects.
 - **Speed (M4 Pro, 9 s utterance):** encoder 0.16 s on the Apple GPU (it's 1.7 s on CPU), beam
   search about 0.8–1.6 s on CPU (faster than MPS for thousands of tiny ops), for about 1–2 s from
-  release to text. Two patches to the vendored ESPnet help: cross-attention keys/values are
-  projected once per utterance instead of per hypothesis per step (25% faster beam search), and CTC
-  scoring works on any device.
+  release to text. Those M4 Pro numbers predate the decoding changes below, which were measured on
+  a 4-core x86 CPU; `uv run lipflow bench` measures your machine.
+- **Decoding:** patches to the vendored ESPnet: cross-attention keys/values are projected once per
+  utterance instead of per hypothesis per step; the decoder and the language model cache each
+  layer's self-attention keys/values instead of re-projecting the whole prefix every step; CTC
+  prefix scoring is vectorised (and works on any device); and the search stops as soon as the 5
+  best results can no longer change (every score only falls as a sentence grows). Same output,
+  beam search 1.55× faster.
+- **While you talk:** each live preview keeps the mouth crops and front-end features that can no
+  longer change, so letting go leaves only the last ~20 frames, the Conformer and the search (half
+  the encoder's work at release on a CPU). The models load memory-mapped, without random init
+  first: ready in under a second, ~800 MB less memory.
 
 Accuracy on held-out news footage (public-domain White House addresses), raw model output:
 
@@ -263,6 +272,7 @@ errors on your own webcam. That's what the LLM cleanup is for.
 ```sh
 ./setup.sh --samples      # also fetch the public-domain test clips
 uv run pytest             # the paste test is opt-in: LIPFLOW_TEST_PASTE=1
+uv run lipflow bench      # WER and speed on the 38 sample sentences (--limit N for fewer)
 ```
 
 On Windows: `setup.ps1 -Samples`, then `uv run pytest`. CI runs the whole Windows setup and reads

@@ -1,7 +1,7 @@
 """Visual speech recognition: mouth crops -> text.
 
 Wraps the Auto-AVSR LRS3 visual-only model (Ma et al., 2023; Apache 2.0) and its
-subword RNN language model, decoded with ESPnet's batch beam search.
+subword Transformer language model, decoded with ESPnet's batch beam search.
 """
 from __future__ import annotations
 
