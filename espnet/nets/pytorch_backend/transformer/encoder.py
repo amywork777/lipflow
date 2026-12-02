@@ -281,3 +281,25 @@ class Encoder(torch.nn.Module):
         if self.normalize_before:
             xs = self.after_norm(xs)
         return xs, masks, new_cache
+
+    def forward_step(self, xs, mask, kv=None):
+        """Causal encoding of the newest position with per-layer key/value caches.
+
+        Used by the Transformer language model during beam search (see
+        MultiHeadedAttention.forward_step); same output as forward_one_step(...)[0][:, -1:].
+
+        :param torch.Tensor xs: embedded prefix (batch, time, idim)
+        :param torch.Tensor mask: attention mask row of the newest position (batch, 1, time)
+        :param List[torch.Tensor] kv: per-layer caches (batch, 2, time - 1, adim) or None
+        :return: (batch, 1, adim) output and the new per-layer caches
+        """
+        xs = self.embed(xs)[:, -1:]  # the embedding may add a position code: embed the whole prefix
+        if kv is None:
+            kv = [None] * len(self.encoders)
+        new_kv = []
+        for c, e in zip(kv, self.encoders):
+            xs, c = e.forward_step(xs, c, mask)
+            new_kv.append(c)
+        if self.normalize_before:
+            xs = self.after_norm(xs)
+        return xs, new_kv

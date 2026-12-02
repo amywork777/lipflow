@@ -191,19 +191,11 @@ class TransformerLM(nn.Module, LMInterface, BatchScorerInterface):
                 and next state for ys
 
         """
-        y = y.unsqueeze(0)
+        logp, states = self.batch_score(y.unsqueeze(0), [state], x.unsqueeze(0))
+        return logp.squeeze(0), states[0]
 
-        if self.embed_drop is not None:
-            emb = self.embed_drop(self.embed(y))
-        else:
-            emb = self.embed(y)
-
-        h, _, cache = self.encoder.forward_one_step(
-            emb, self._target_mask(y), cache=state
-        )
-        h = self.decoder(h[:, -1])
-        logp = h.log_softmax(dim=-1).squeeze(0)
-        return logp, cache
+    def _steppable(self) -> bool:
+        return all(getattr(e, "supports_step", False) for e in self.encoder.encoders)
 
     # batch beam search API (see BatchScorerInterface)
     def batch_score(
@@ -241,12 +233,19 @@ class TransformerLM(nn.Module, LMInterface, BatchScorerInterface):
             emb = self.embed(ys)
 
         # batch decoding
-        h, _, states = self.encoder.forward_one_step(
-            emb, self._target_mask(ys), cache=batch_state
-        )
+        if self._steppable():
+            # lipflow: cache keys/values per layer instead of layer outputs (see
+            # MultiHeadedAttention.forward_step): a step no longer re-projects the whole prefix.
+            mask = self._target_mask(ys)[:, -1:]
+            h, states = self.encoder.forward_step(emb, mask, batch_state)
+        else:
+            h, _, states = self.encoder.forward_one_step(
+                emb, self._target_mask(ys), cache=batch_state
+            )
         h = self.decoder(h[:, -1])
         logp = h.log_softmax(dim=-1)
 
         # transpose state of [layer, batch] into [batch, layer]
-        state_list = [[states[i][b] for i in range(n_layers)] for b in range(n_batch)]
+        per_layer = [s.unbind(0) for s in states]
+        state_list = [[per_layer[i][b] for i in range(n_layers)] for b in range(n_batch)]
         return logp, state_list

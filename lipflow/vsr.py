@@ -150,7 +150,8 @@ class LipReader:
         for module in self.beam.full_scorers["decoder"].modules():
             if hasattr(module, "_mem_kv"):
                 del module._mem_kv
-        hyps = self.beam(enc)
+        # Stop once the n-best we return can't change any more (exact, see BeamSearch.settled)
+        hyps = self.beam(enc, nbest=max(nbest, 1))
         texts = []
         for h in hyps[:max(nbest, 1)]:
             t = self._clean(add_results_to_json([h.asdict()], self.token_list))

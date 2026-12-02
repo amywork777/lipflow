@@ -20,6 +20,8 @@ class CTCPrefixScoreTH(object):
     Speech Recognition," In INTERSPEECH (pp. 3825-3829), 2019.
     """
 
+    fast = True  # lipflow: False keeps upstream's step-by-step version (used by the tests)
+
     def __init__(self, x, xlens, blank, eos, margin=0):
         """Construct CTC prefix scorer
 
@@ -72,6 +74,8 @@ class CTCPrefixScoreTH(object):
         :return new_state, ctc_local_scores (BW, O)
         """
         output_length = len(y[0]) - 1  # ignore sos
+        if self.fast and (att_w is None or self.margin == 0):
+            return self._call_fast(y, state, scoring_ids, output_length)
         last_ids = [yi[-1] for yi in y]  # last output label ids
         n_bh = len(last_ids)  # batch * hyps
         n_hyps = n_bh // self.batch  # assuming each utterance has the same # of hyps
@@ -182,6 +186,86 @@ class CTCPrefixScoreTH(object):
         log_psi[:, self.blank] = self.logzero
 
         return (log_psi - s_prev), (r, log_psi, f_min, f_max, scoring_idmap)
+
+    def _call_fast(self, y, state, scoring_ids, output_length):
+        """__call__ without attention windowing, with the same results but far fewer tensor ops.
+
+        lipflow: the recursion over input frames runs once per output token for every frame, and
+        upstream built ~12 small tensors per frame (stack + view + logsumexp + copy) plus three
+        per-hypothesis Python loops of scalar tensor indexing. Here each frame is two in-place
+        ops on one buffer laid out as [log_phi, r^n, r^b], so that the operands of both
+        recurrences, (r^n, log_phi) and (r^n, r^b), are plain strided views:
+            r_t^n = logaddexp(r_{t-1}^n, log_phi_{t-1}) + x_t(c)
+            r_t^b = logaddexp(r_{t-1}^n, r_{t-1}^b)     + x_t(blank)
+        """
+        T = self.input_length
+        n_bh = y.size(0)  # batch * hyps
+        n_hyps = n_bh // self.batch
+        last_ids = y[:, -1]
+        self.scoring_num = scoring_ids.size(-1) if scoring_ids is not None else 0
+        if state is None:
+            r_prev = torch.full((T, 2, self.batch, n_hyps), self.logzero, dtype=self.dtype,
+                                device=self.device)
+            r_prev[:, 1] = torch.cumsum(self.x[0, :, :, self.blank], 0).unsqueeze(2)
+            r_prev = r_prev.view(-1, 2, n_bh)
+            s_prev = 0.0
+        else:
+            r_prev, s_prev, _, _ = state
+
+        if self.idx_bh is None or n_bh > len(self.idx_bh):
+            self.idx_bh = torch.arange(n_bh, device=self.device).view(-1, 1)
+        hyp = self.idx_bh[:n_bh, 0]
+        if self.scoring_num > 0:
+            snum = self.scoring_num
+            scoring_idmap = torch.full((n_bh, self.odim), -1, dtype=torch.long, device=self.device)
+            scoring_idmap[self.idx_bh[:n_bh], scoring_ids] = torch.arange(snum, device=self.device)
+            scoring_idx = (scoring_ids + self.idx_bo.repeat(1, n_hyps).view(-1, 1)).view(-1)
+            x_ = torch.index_select(self.x.view(2, -1, self.batch * self.odim), 2,
+                                    scoring_idx).view(2, -1, n_bh, snum)
+            last_pos = scoring_idmap[hyp, last_ids]  # where each hyp's last label sits, or -1
+        else:
+            scoring_ids = scoring_idmap = None
+            snum = self.odim
+            x_ = self.x.unsqueeze(3).repeat(1, 1, 1, n_hyps, 1).view(2, -1, n_bh, snum)
+            last_pos = last_ids
+
+        # z[t] = [log_phi_t, r_t^n, r_t^b], each (n_bh, snum)
+        z = torch.empty((T, 3, n_bh, snum), dtype=self.dtype, device=self.device)
+        z[:, 1:].fill_(self.logzero)
+        r_sum = torch.logsumexp(r_prev, 1)  # (T, n_bh)
+        z[:, 0] = r_sum.unsqueeze(2)
+        # a label repeated right after itself needs a blank in between: use r^b of the prefix
+        has_last = last_pos >= 0
+        col = last_pos.clamp(min=0)
+        log_phi = z[:, 0]
+        log_phi[:, hyp, col] = torch.where(has_last, r_prev[:, 1, :], log_phi[:, hyp, col])
+        if output_length == 0:
+            z[0, 1] = x_[0, 0]
+
+        start = max(output_length, 1)
+        rn_prev = z[:, 1:2].unbind(0)   # r^n, broadcast against both pairs
+        pairs = z[:, 0::2].unbind(0)    # (log_phi, r^b)
+        out = z[:, 1:].unbind(0)        # (r^n, r^b)
+        xt = x_.unbind(1)
+        for t in range(start, T):
+            o = out[t]
+            torch.logaddexp(rn_prev[t - 1], pairs[t - 1], out=o)
+            o.add_(xt[t])
+        r = z[:, 1:]
+
+        # log prefix probabilities log(psi)
+        log_phi_x = torch.cat((log_phi[0].unsqueeze(0), log_phi[:-1]), dim=0) + x_[0]
+        log_psi_ = torch.logsumexp(
+            torch.cat((log_phi_x[start:T], r[start - 1, 0].unsqueeze(0)), dim=0), dim=0)
+        if scoring_ids is not None:
+            log_psi = torch.full((n_bh, self.odim), self.logzero, dtype=self.dtype,
+                                 device=self.device)
+            log_psi.scatter_(1, scoring_ids, log_psi_)
+        else:
+            log_psi = log_psi_
+        log_psi[:, self.eos] = r_sum[self.end_frames.to(self.device)[hyp // n_hyps], hyp]
+        log_psi[:, self.blank] = self.logzero  # exclude blank probs
+        return (log_psi - s_prev), (r, log_psi, 0, 0, scoring_idmap)
 
     def index_select_state(self, state, best_ids):
         """Select CTC states according to best ids

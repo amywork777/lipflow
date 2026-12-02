@@ -116,6 +116,31 @@ class MultiHeadedAttention(nn.Module):
         scores = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(self.d_k)
         return self.forward_attention(v, scores, mask, rtn_attn)
 
+    def forward_step(self, x, kv=None, mask=None):
+        """Causal self-attention for the newest position only, with a key/value cache.
+
+        lipflow: ESPnet's decoding cache keeps each layer's *outputs*, so every step re-projected
+        keys and values for the whole prefix (quadratic in the sentence length). Keys and values
+        of earlier positions never change in a causal stack, so keep their projections instead.
+
+        Args:
+            x (torch.Tensor): (#batch, 1, size), the (normalised) layer input at the newest position.
+            kv (torch.Tensor): (#batch, 2, time - 1, size) projected keys and values of the earlier
+                positions, or None at the first position.
+            mask (torch.Tensor): (#batch, 1, time) or None.
+        Returns:
+            torch.Tensor: (#batch, 1, size) attention output.
+            torch.Tensor: (#batch, 2, time, size) the cache including this position.
+        """
+        n_batch = x.size(0)
+        new = torch.stack((self.linear_k(x), self.linear_v(x)), dim=1)
+        kv = new if kv is None else torch.cat((kv, new), dim=2)
+        q = self.linear_q(x).view(n_batch, -1, self.h, self.d_k).transpose(1, 2)
+        k = kv[:, 0].view(n_batch, -1, self.h, self.d_k).transpose(1, 2)
+        v = kv[:, 1].view(n_batch, -1, self.h, self.d_k).transpose(1, 2)
+        scores = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(self.d_k)
+        return self.forward_attention(v, scores, mask), kv
+
 
 class LegacyRelPositionMultiHeadedAttention(MultiHeadedAttention):
     """Multi-Head Attention layer with relative position encoding (old version).

@@ -119,3 +119,42 @@ class DecoderLayer(nn.Module):
             x = torch.cat([cache, x], dim=1)
 
         return x, tgt_mask, memory, memory_mask
+
+    def forward_step(self, x, kv, memory, memory_mask=None):
+        """One decoding step for the newest position (see MultiHeadedAttention.forward_step).
+
+        Args:
+            x (torch.Tensor): (batch, 1, size) layer input at the newest position.
+            kv (torch.Tensor): (batch, 2, time - 1, size) self-attention key/value cache or None.
+            memory (torch.Tensor): encoded source features (batch, max_time_in, size).
+        Returns:
+            torch.Tensor: (batch, 1, size) layer output; torch.Tensor: the updated cache.
+        """
+        residual = x
+        h = self.norm1(x) if self.normalize_before else x
+        att, kv = self.self_attn.forward_step(h, kv)
+        if self.concat_after:
+            x = residual + self.concat_linear1(torch.cat((h, att), dim=-1))
+        else:
+            x = residual + self.dropout(att)
+        if not self.normalize_before:
+            x = self.norm1(x)
+
+        residual = x
+        if self.normalize_before:
+            x = self.norm2(x)
+        if self.concat_after:
+            x_concat = torch.cat((x, self.src_attn(x, memory, memory, memory_mask)), dim=-1)
+            x = residual + self.concat_linear2(x_concat)
+        else:
+            x = residual + self.dropout(self.src_attn(x, memory, memory, memory_mask))
+        if not self.normalize_before:
+            x = self.norm2(x)
+
+        residual = x
+        if self.normalize_before:
+            x = self.norm3(x)
+        x = residual + self.dropout(self.feed_forward(x))
+        if not self.normalize_before:
+            x = self.norm3(x)
+        return x, kv
