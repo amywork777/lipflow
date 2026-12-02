@@ -125,7 +125,7 @@ class DecoderLayer(nn.Module):
 
         Args:
             x (torch.Tensor): (batch, 1, size) layer input at the newest position.
-            kv (torch.Tensor): (batch, 2, time - 1, size) self-attention key/value cache or None.
+            kv (torch.Tensor): (2, batch, heads, time - 1, d_k) self-attention key/value cache or None.
             memory (torch.Tensor): encoded source features (batch, max_time_in, size).
         Returns:
             torch.Tensor: (batch, 1, size) layer output; torch.Tensor: the updated cache.

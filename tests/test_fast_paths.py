@@ -31,7 +31,7 @@ def test_decoder_key_value_cache_matches_full_recompute():
         for t in range(1, L + 1):
             single, state = dec.score(ys[0, :t], state, mem[0])
         torch.testing.assert_close(single, logp[0], atol=1e-5, rtol=1e-5)
-        assert states[0][0].shape == (2, L, 32)
+        assert states[0][0].shape == (2, 4, L, 8)  # (k/v, heads, time, d_k)
 
 
 @pytest.mark.parametrize("pos_enc", ["none", "sinusoidal"])
@@ -124,3 +124,20 @@ def test_settled_search_returns_the_same_nbest(nbest):
         assert [float(h.score) for h in full] == [float(h.score) for h in settled]
         saved += steps[0] - steps[1]
     assert saved > 0  # it really did stop early
+
+
+def test_shared_memory_attention_matches_materialised_memory():
+    from espnet.nets.pytorch_backend.transformer.attention import MultiHeadedAttention
+    torch.manual_seed(0)
+    att = MultiHeadedAttention(4, 32, 0.0).eval()
+    q = torch.randn(5, 1, 32)
+    mem = torch.randn(1, 30, 32)
+    with torch.inference_mode():
+        shared = att(q, mem.expand(5, 30, 32), mem.expand(5, 30, 32), None)  # as in beam search
+        attn_shared = att.attn.clone()
+        if hasattr(att, "_mem_kv"):
+            del att._mem_kv
+        full = mem.expand(5, 30, 32).contiguous()
+        plain = att(q, full, full, None)  # the ordinary path
+    torch.testing.assert_close(shared, plain, atol=1e-6, rtol=1e-5)
+    torch.testing.assert_close(attn_shared, att.attn, atol=1e-6, rtol=1e-5)

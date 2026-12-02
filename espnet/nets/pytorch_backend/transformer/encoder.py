@@ -290,7 +290,7 @@ class Encoder(torch.nn.Module):
 
         :param torch.Tensor xs: embedded prefix (batch, time, idim)
         :param torch.Tensor mask: attention mask row of the newest position (batch, 1, time)
-        :param List[torch.Tensor] kv: per-layer caches (batch, 2, time - 1, adim) or None
+        :param List[torch.Tensor] kv: per-layer caches (2, batch, heads, time - 1, d_k) or None
         :return: (batch, 1, adim) output and the new per-layer caches
         """
         xs = self.embed(xs)[:, -1:]  # the embedding may add a position code: embed the whole prefix

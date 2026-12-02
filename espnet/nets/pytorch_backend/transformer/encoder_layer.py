@@ -157,7 +157,7 @@ class EncoderLayer(nn.Module):
         """Causal self-attention layer for the newest position, with a key/value cache.
 
         :param torch.Tensor x: (batch, 1, size) layer input at the newest position
-        :param torch.Tensor kv: (batch, 2, time - 1, size) cache, or None
+        :param torch.Tensor kv: (2, batch, heads, time - 1, d_k) cache, or None
         :param torch.Tensor mask: (batch, 1, time) or None
         :return: (batch, 1, size) output and the updated cache
         """

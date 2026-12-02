@@ -10,6 +10,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from espnet.nets.lm_interface import LMInterface
+from espnet.nets.pytorch_backend.transformer.attention import stack_kv, unbind_kv
 from espnet.nets.pytorch_backend.transformer.embedding import PositionalEncoding
 from espnet.nets.pytorch_backend.transformer.encoder import Encoder
 from espnet.nets.pytorch_backend.transformer.mask import subsequent_mask
@@ -222,8 +223,9 @@ class TransformerLM(nn.Module, LMInterface, BatchScorerInterface):
             batch_state = None
         else:
             # transpose state of [batch, layer] into [layer, batch]
+            stack = stack_kv if self._steppable() else torch.stack
             batch_state = [
-                torch.stack([states[b][i] for b in range(n_batch)])
+                stack([states[b][i] for b in range(n_batch)])
                 for i in range(n_layers)
             ]
 
@@ -246,6 +248,6 @@ class TransformerLM(nn.Module, LMInterface, BatchScorerInterface):
         logp = h.log_softmax(dim=-1)
 
         # transpose state of [layer, batch] into [batch, layer]
-        per_layer = [s.unbind(0) for s in states]
+        per_layer = [unbind_kv(s) if self._steppable() else s.unbind(0) for s in states]
         state_list = [[per_layer[i][b] for i in range(n_layers)] for b in range(n_batch)]
         return logp, state_list

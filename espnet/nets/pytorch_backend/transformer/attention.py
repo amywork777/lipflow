@@ -113,8 +113,29 @@ class MultiHeadedAttention(nn.Module):
             torch.Tensor: Output tensor (#batch, time1, d_model).
         """
         q, k, v = self.forward_qkv(query, key, value)
+        if mask is None and not rtn_attn and q.size(2) == 1 and k.size(0) > 1 and k.stride(0) == 0:
+            return self._attend_shared(q, k[:1], v[:1])
         scores = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(self.d_k)
         return self.forward_attention(v, scores, mask, rtn_attn)
+
+    def _attend_shared(self, q, k, v):
+        """One query per hypothesis against keys/values every hypothesis shares (the encoder
+        memory during beam search).
+
+        lipflow: k and v arrive broadcast over the beam (stride 0), and matmul materialises a copy
+        of them per hypothesis, every layer, every step. Folding the hypotheses into the query
+        rows instead gives the same dot products as one matrix product against a single copy.
+
+        q: (#batch, n_head, 1, d_k); k, v: (1, n_head, time2, d_k) -> (#batch, 1, d_model)
+        """
+        n_batch = q.size(0)
+        rows = q.transpose(0, 2)  # (1, n_head, #batch, d_k)
+        scores = torch.matmul(rows, k.transpose(-2, -1)) / math.sqrt(self.d_k)
+        attn = torch.softmax(scores, dim=-1)  # (1, n_head, #batch, time2)
+        self.attn = attn.transpose(0, 2)  # as forward_attention leaves it: (#batch, n_head, 1, time2)
+        x = torch.matmul(self.dropout(attn), v)  # (1, n_head, #batch, d_k)
+        x = x.permute(2, 0, 1, 3).reshape(n_batch, 1, self.h * self.d_k)
+        return self.linear_out(x)
 
     def forward_step(self, x, kv=None, mask=None):
         """Causal self-attention for the newest position only, with a key/value cache.
@@ -123,23 +144,39 @@ class MultiHeadedAttention(nn.Module):
         keys and values for the whole prefix (quadratic in the sentence length). Keys and values
         of earlier positions never change in a causal stack, so keep their projections instead.
 
+        The cache is laid out (2, #batch, n_head, time, d_k), keys then values, so that both are
+        contiguous per head and the attention products need no copies; stack_kv / unbind_kv turn
+        it into and out of one cache per hypothesis.
+
         Args:
             x (torch.Tensor): (#batch, 1, size), the (normalised) layer input at the newest position.
-            kv (torch.Tensor): (#batch, 2, time - 1, size) projected keys and values of the earlier
-                positions, or None at the first position.
+            kv (torch.Tensor): (2, #batch, n_head, time - 1, d_k) projected keys and values of the
+                earlier positions, or None at the first position.
             mask (torch.Tensor): (#batch, 1, time) or None.
         Returns:
             torch.Tensor: (#batch, 1, size) attention output.
-            torch.Tensor: (#batch, 2, time, size) the cache including this position.
+            torch.Tensor: (2, #batch, n_head, time, d_k) the cache including this position.
         """
         n_batch = x.size(0)
-        new = torch.stack((self.linear_k(x), self.linear_v(x)), dim=1)
-        kv = new if kv is None else torch.cat((kv, new), dim=2)
-        q = self.linear_q(x).view(n_batch, -1, self.h, self.d_k).transpose(1, 2)
-        k = kv[:, 0].view(n_batch, -1, self.h, self.d_k).transpose(1, 2)
-        v = kv[:, 1].view(n_batch, -1, self.h, self.d_k).transpose(1, 2)
-        scores = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(self.d_k)
-        return self.forward_attention(v, scores, mask), kv
+
+        def heads(t):
+            return t.view(n_batch, -1, self.h, self.d_k).transpose(1, 2)
+
+        new = torch.stack((heads(self.linear_k(x)), heads(self.linear_v(x))))
+        kv = new if kv is None else torch.cat((kv, new), dim=3)
+        q = heads(self.linear_q(x))
+        scores = torch.matmul(q, kv[0].transpose(-2, -1)) / math.sqrt(self.d_k)
+        return self.forward_attention(kv[1], scores, mask), kv
+
+
+def stack_kv(per_hyp):
+    """Per-hypothesis forward_step caches (2, n_head, time, d_k) -> one batch cache."""
+    return torch.stack(per_hyp, dim=1)
+
+
+def unbind_kv(kv):
+    """A batch cache (2, #batch, n_head, time, d_k) -> one view per hypothesis."""
+    return kv.unbind(1)
 
 
 class LegacyRelPositionMultiHeadedAttention(MultiHeadedAttention):
