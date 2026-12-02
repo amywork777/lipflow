@@ -117,37 +117,56 @@ def _interpolate(anchors: list["np.ndarray | None"]) -> "list[np.ndarray] | None
     return out
 
 
+WINDOW_MARGIN = 12  # landmarks are smoothed over ±WINDOW_MARGIN // 2 frames
+_REFERENCE32 = STABLE_REFERENCE.astype(np.float32)
+
+
+def _mouth_patch(frame, lms: list[np.ndarray], i: int, crop: int, window_margin: int) -> np.ndarray:
+    """The aligned crop x crop mouth patch of frame i, given every frame's (interpolated) anchors."""
+    n = len(lms)
+    half = crop // 2
+    offset = None
+    if isinstance(frame, tuple):  # (face crop, (x0, y0)): the capture keeps only the face region
+        frame, offset = frame
+    m = min(window_margin // 2, i, n - 1 - i)
+    smoothed = np.mean(lms[i - m:i + m + 1], axis=0)
+    smoothed += lms[i].mean(axis=0) - smoothed.mean(axis=0)
+    tf, _ = cv2.estimateAffinePartial2D(smoothed.astype(np.float32), _REFERENCE32, method=cv2.LMEDS)
+    if tf is None:
+        tf = cv2.estimateAffinePartial2D(lms[i].astype(np.float32), _REFERENCE32)[0]
+    mouth = smoothed[3] @ tf[:, :2].T + tf[:, 2]  # landmarks are in full-frame coordinates
+    if offset is not None:  # the image is a crop: shift the translation to crop pixels
+        tf = tf.copy()
+        tf[:, 2] += tf[:, :2] @ np.asarray(offset, dtype=tf.dtype)
+    warped = cv2.warpAffine(frame, tf, (256, 256), flags=cv2.INTER_LINEAR,
+                            borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    cx = int(round(np.clip(mouth[0], half, 256 - half)))
+    cy = int(round(np.clip(mouth[1], half, 256 - half)))
+    return warped[cy - half:cy + half, cx - half:cx + half]
+
+
+def final_rois(n: int, anchors: list["np.ndarray | None"], window_margin: int = WINDOW_MARGIN) -> int:
+    """How many leading frames of a recording still growing at the end already have their final
+    mouth patch: a patch depends on the anchors ±window_margin // 2 frames around it (fewer near
+    the end of the clip), and an anchor after the last detected face is only a placeholder."""
+    seen = [i for i, a in enumerate(anchors[:n]) if a is not None]
+    if not seen:
+        return 0
+    return max(0, min(n - 1, seen[-1]) - window_margin // 2 + 1)
+
+
 def mouth_rois(gray_frames: list[np.ndarray], anchors: list["np.ndarray | None"],
-               crop: int = 96, window_margin: int = 12) -> "np.ndarray | None":
+               crop: int = 96, window_margin: int = WINDOW_MARGIN, start: int = 0,
+               stop: "int | None" = None) -> "np.ndarray | None":
     """Align each frame to the mean face and cut a crop x crop patch around the mouth.
 
     Mirrors Auto-AVSR's VideoProcess: temporally smoothed landmarks -> similarity
     transform onto the reference -> fixed-size patch centred on the mouth.
+    start/stop return the patches of only those frames (exactly as the full call would).
     """
     lms = _interpolate(anchors)
     if lms is None:
         return None
-    n = len(lms)
-    half = crop // 2
-    patches = []
-    for i, frame in enumerate(gray_frames):
-        offset = None
-        if isinstance(frame, tuple):  # (face crop, (x0, y0)): the capture keeps only the face region
-            frame, offset = frame
-        m = min(window_margin // 2, i, n - 1 - i)
-        smoothed = np.mean(lms[i - m:i + m + 1], axis=0)
-        smoothed += lms[i].mean(axis=0) - smoothed.mean(axis=0)
-        tf, _ = cv2.estimateAffinePartial2D(smoothed.astype(np.float32), STABLE_REFERENCE.astype(np.float32),
-                                            method=cv2.LMEDS)
-        if tf is None:
-            tf = cv2.estimateAffinePartial2D(lms[i].astype(np.float32), STABLE_REFERENCE.astype(np.float32))[0]
-        mouth = smoothed[3] @ tf[:, :2].T + tf[:, 2]  # landmarks are in full-frame coordinates
-        if offset is not None:  # the image is a crop: shift the translation to crop pixels
-            tf = tf.copy()
-            tf[:, 2] += tf[:, :2] @ np.asarray(offset, dtype=tf.dtype)
-        warped = cv2.warpAffine(frame, tf, (256, 256), flags=cv2.INTER_LINEAR,
-                                borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-        cx = int(round(np.clip(mouth[0], half, 256 - half)))
-        cy = int(round(np.clip(mouth[1], half, 256 - half)))
-        patches.append(warped[cy - half:cy + half, cx - half:cx + half])
-    return np.stack(patches)
+    stop = len(gray_frames) if stop is None else stop
+    patches = [_mouth_patch(gray_frames[i], lms, i, crop, window_margin) for i in range(start, stop)]
+    return np.stack(patches) if patches else np.zeros((0, crop, crop), np.uint8)

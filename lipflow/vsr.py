@@ -130,9 +130,26 @@ class LipReader:
     def encode(self, rois: np.ndarray) -> torch.Tensor:
         # Tried and measured on the benchmark, no gain: averaging with the mirrored clip (36.3% ->
         # 37.4% WER), beam 20, CTC weight 0.2/0.3, LM weight 0.2-0.6. Stock decoding stays.
+        return self.backend(self.frontend(rois))
+
+    @torch.inference_mode()
+    def frontend(self, rois: np.ndarray) -> torch.Tensor:
+        """(T, 96, 96) uint8 mouth crops -> (T, 512) visual features: the 3D conv + ResNet front end,
+        where each output frame only sees FRONTEND_CONTEXT input frames either side of it."""
         x = self.to_tensor(rois).unsqueeze(0).to(self.enc_device)
-        enc, _ = self.model.encoder(x, None)
-        return enc.squeeze(0).to(self.device)
+        return self.model.encoder.frontend(x)[0]
+
+    @torch.inference_mode()
+    def backend(self, feats: torch.Tensor) -> torch.Tensor:
+        """(T, 512) front-end features -> (T, adim) encoder output: the Conformer (sees the whole clip)."""
+        enc = self.model.encoder
+        xs = enc.embed(feats.unsqueeze(0))
+        xs, _ = enc.encoders(xs, None)
+        if isinstance(xs, tuple):
+            xs = xs[0]
+        if enc.normalize_before:
+            xs = enc.after_norm(xs)
+        return xs.squeeze(0).to(self.device)
 
     @torch.inference_mode()
     def greedy(self, enc: torch.Tensor) -> str:
@@ -172,3 +189,48 @@ class LipReader:
 
     def warmup(self):
         self.read(np.zeros((25, 96, 96), dtype=np.uint8))
+
+
+FRONTEND_CONTEXT = 2  # the front end's 3D conv spans 5 frames: 2 either side
+
+
+class ClipEncoder:
+    """Encodes a recording while it is still growing, without redoing earlier work.
+
+    The live preview re-reads the whole clip every PREVIEW_EVERY seconds. Most of that work only
+    looks at a few frames around each frame: the mouth crop (landmarks smoothed over ±6 frames)
+    and the 3D-conv + ResNet front end (±2 frames, over half of the encoder on a CPU). For all but the
+    last few frames those results are final, so they are kept and only new frames are computed.
+    When you let go, what's left is the last ~20 frames and the Conformer, which sees the whole
+    clip. The result is the same as encoding the finished clip in one go.
+    """
+
+    def __init__(self, reader: LipReader):
+        self.reader = reader
+        self.rois = np.zeros((0, 96, 96), np.uint8)  # final mouth crops, frames [0, len)
+        self.feats: "torch.Tensor | None" = None     # final front-end features, frames [0, len)
+
+    def update(self, ts: list, grays: list, anchors: list) -> "tuple[np.ndarray, torch.Tensor] | tuple[None, None]":
+        """Mouth crops (T, 96, 96) and encoder output (T, adim) of the clip so far (resampled to 25
+        fps), or (None, None) if no face was found in it."""
+        from .face import final_rois, mouth_rois
+        idx = LipReader.resample(ts, len(ts))
+        frames, anc = [grays[i] for i in idx], [anchors[i] for i in idx]
+        done = len(self.rois)
+        tail = mouth_rois(frames, anc, start=done)
+        if tail is None:
+            return None, None
+        rois = np.concatenate([self.rois, tail]) if done else tail
+        n_final = final_rois(len(frames), anc)
+        if n_final > done:
+            self.rois = rois[:n_final].copy()
+
+        with torch.inference_mode():
+            nf = 0 if self.feats is None else len(self.feats)
+            lo = max(nf - FRONTEND_CONTEXT, 0)  # recompute from a little before, for context
+            new = self.reader.frontend(rois[lo:])[nf - lo:]
+            feats = new if self.feats is None else torch.cat([self.feats, new])
+            final = len(self.rois) - FRONTEND_CONTEXT  # needs the final crops on both sides
+            if final > nf:
+                self.feats = feats[:final].clone()
+            return rois, self.reader.backend(feats)

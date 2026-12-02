@@ -32,7 +32,7 @@ from .paths import WHO
 
 from .dictation import (  # noqa: F401  (onboarding/settings import the settings helpers from here)
     HISTORY, JOIN_WINDOW, MAX_SECONDS, MIN_SECONDS, PREVIEW_EVERY, SETTINGS, TAIL_SECONDS, clip_problem,
-    keep_clip, load_settings, log_history, rois_for, save_settings, train_on_face,
+    keep_clip, load_settings, log_history, read_recording, rois_for, save_settings, train_on_face,
 )
 
 
@@ -459,18 +459,14 @@ class Lipflow(NSObject):
         return self.av_reader.beam_search(self.av_reader.encode_av(rois, wave), nbest=5)
 
     @objc.python_method
-    def _rois(self, rec: Recording):
-        return rois_for(rec)
-
-    @objc.python_method
     def _preview(self, session: int, rec: Recording):
         if self.session != session:
             return
-        rois = self._rois(rec)
+        rois, enc = read_recording(self.reader, rec)
         if rois is None:
             ui(self.hud.set_text, "Can't see your face…")
             return
-        text = self.reader.greedy(self.reader.encode(rois))
+        text = self.reader.greedy(enc)
         if self.session == session and text:
             ui(self.hud.set_text, text.lower())
     @objc.python_method
@@ -488,8 +484,7 @@ class Lipflow(NSObject):
                   f"{rec.face_ratio:.0%}): {problem[0]}")
             ui(self.hud.show, "error", problem[0], problem[1], 2.2)
             return
-        rois = self._rois(rec)
-        enc = self.reader.encode(rois)
+        rois, enc = read_recording(self.reader, rec)
         t_enc = time.time() - t0
         if self.onboarding is not None:  # practice clip: keep it with its known text, don't paste
             raw = self.reader.greedy(enc)
