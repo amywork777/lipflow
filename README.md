@@ -220,7 +220,7 @@ the LLM is told about them.
 | Hold a smile or a frown for about half a second while the key is down | end the text with 😊 / 😄 / 🙁 (a face alone types just the emoji) |
 
 Emoji from your face use MediaPipe's expression scores from the same face tracking, no extra
-model. Turn them off with `"face_emoji": false` in `settings.json`.
+model. Turn them off in Settings (Mac) or the tray menu (Windows, Linux).
 
 Lipflow keeps filming for 0.4 s after you release the key, because the model needs the frames
 after the last word to read it.

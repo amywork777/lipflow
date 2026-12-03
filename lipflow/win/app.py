@@ -141,7 +141,8 @@ class Lipflow:
 
         name_labels = {"whisper": "Whisper mode (lips + a soft whisper)",
                        "use_context": "Use the window title for names",
-                       "save_clips": "Keep my last 100 clips (local)"}
+                       "save_clips": "Keep my last 100 clips (local)",
+                       "face_emoji": "Add 😊 / 🙁 when I hold a smile or frown"}
 
         def pick_camera(value):
             return Item("Automatic" if value == "auto" else f"Camera {value + 1}",
@@ -201,6 +202,7 @@ class Lipflow:
             toggle("whisper", False, then=lambda: self.ui(self._whisper_changed)),
             toggle("use_context"),
             toggle("save_clips"),
+            toggle("face_emoji"),
             *autostart,
             Item("Open history", lambda icon, item: self._notepad(HISTORY)),
             Item("Edit custom words…", lambda icon, item: self._edit_words()),
