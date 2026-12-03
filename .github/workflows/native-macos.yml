@@ -1,0 +1,92 @@
+name: native-macos
+
+# The native Mac app (no Python at runtime): export the Core ML models from the PyTorch ones,
+# check they read the benchmark sentences like the Python app, test and build the Swift engine
+# and app, and package Lipflow.dmg. Signed and notarized when the Apple secrets are set
+# (see native/App/README.md); otherwise an ad-hoc signed DMG for testing.
+
+on:
+  # Manual only until native/export, native/LipflowKit and native/App land; then also on push and
+  # pull_request for paths native/**, this file, lipflow/vsr.py and espnet/**.
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15  # Apple Silicon
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # git describe for the version
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            models
+            samples
+          key: models-macos-${{ hashFiles('scripts/download-models.sh') }}
+      - name: Python app env and the PyTorch models
+        run: |
+          uv sync
+          ./scripts/download-models.sh --samples
+
+      - uses: actions/cache@v4
+        id: coreml
+        with:
+          path: native/build/models
+          key: coreml-${{ hashFiles('native/export/**', 'espnet/**', 'lipflow/vsr.py', 'scripts/download-models.sh') }}
+      - name: Export the Core ML models
+        if: steps.coreml.outputs.cache-hit != 'true'
+        run: |
+          uv venv -q .export-venv
+          uv pip install -q -p .export-venv -r native/export/requirements.txt
+          .export-venv/bin/python native/export/export_coreml.py native/build/models
+          du -sh native/build/models/*
+
+      - name: Core ML vs PyTorch on the benchmark sentences
+        run: |
+          [ -x .export-venv/bin/python ] || { uv venv -q .export-venv && uv pip install -q -p .export-venv -r native/export/requirements.txt; }
+          .export-venv/bin/python native/export/check_coreml.py native/build/models
+
+      - name: Swift engine tests
+        run: swift test --package-path native/LipflowKit
+
+      - name: Swift engine end to end on the benchmark sentences
+        run: |
+          uv run python native/export/dump_bench.py native/build/bench
+          swift run -c release --package-path native/LipflowKit lipflow-bench native/build/models native/build/bench
+
+      - name: Signing identity (only when the Apple secrets are set)
+        if: env.P12 != ''
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_P8: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+        run: |
+          KC="$RUNNER_TEMP/signing.keychain-db"; KC_PW="$(uuidgen)"
+          security create-keychain -p "$KC_PW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
+          security import "$RUNNER_TEMP/id.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PW" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID=$(security find-identity -v -p codesigning "$KC" | grep "Developer ID Application" | head -1 | sed -E 's/.*"(.*)"/\1/')
+          echo "DEVELOPER_ID_APP=$ID" >> "$GITHUB_ENV"
+          if [ -n "$NOTARY_P8" ]; then
+            echo "$NOTARY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+            echo "NOTARY_KEY_PATH=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Lipflow.app and Lipflow.dmg
+        env:
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: native/scripts/build-app.sh native/build/models
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lipflow-dmg
+          path: dist/Lipflow.dmg
+          if-no-files-found: error
