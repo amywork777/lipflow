@@ -147,3 +147,30 @@ class EncoderLayer(nn.Module):
             return (x, pos_emb), mask
         else:
             return x, mask
+
+    @property
+    def supports_step(self) -> bool:
+        """forward_step covers plain causal transformer layers (the language model's)."""
+        return not (self.macaron_style or self.conv_module is not None or self.concat_after)
+
+    def forward_step(self, x, kv, mask=None):
+        """Causal self-attention layer for the newest position, with a key/value cache.
+
+        :param torch.Tensor x: (batch, 1, size) layer input at the newest position
+        :param torch.Tensor kv: (2, batch, heads, time - 1, d_k) cache, or None
+        :param torch.Tensor mask: (batch, 1, time) or None
+        :return: (batch, 1, size) output and the updated cache
+        """
+        residual = x
+        h = self.norm_mha(x) if self.normalize_before else x
+        att, kv = self.self_attn.forward_step(h, kv, mask)
+        x = residual + self.dropout(att)
+        if not self.normalize_before:
+            x = self.norm_mha(x)
+        residual = x
+        if self.normalize_before:
+            x = self.norm_ff(x)
+        x = residual + self.ff_scale * self.dropout(self.feed_forward(x))
+        if not self.normalize_before:
+            x = self.norm_ff(x)
+        return x, kv

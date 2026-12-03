@@ -1,11 +1,12 @@
 """Visual speech recognition: mouth crops -> text.
 
 Wraps the Auto-AVSR LRS3 visual-only model (Ma et al., 2023; Apache 2.0) and its
-subword RNN language model, decoded with ESPnet's batch beam search.
+subword Transformer language model, decoded with ESPnet's batch beam search.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import platform
@@ -19,7 +20,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from espnet.asr.asr_utils import add_results_to_json, get_model_conf, torch_load  # noqa: E402
+from espnet.asr.asr_utils import add_results_to_json, get_model_conf  # noqa: E402
 from espnet.nets.batch_beam_search import BatchBeamSearch  # noqa: E402
 from espnet.nets.lm_interface import dynamic_import_lm  # noqa: E402
 from espnet.nets.pytorch_backend.e2e_asr_transformer import E2E  # noqa: E402
@@ -29,6 +30,31 @@ MODEL_FPS = 25
 PERSONAL_LM_WEIGHT = 0.2
 MODELS = os.path.join(ROOT, "models")
 _MEAN, _STD = 0.421, 0.165
+
+
+@contextlib.contextmanager
+def _skip_init():
+    """Build modules without random initialisation, when every weight is loaded right after:
+    filling 240M parameters with random numbers took most of the model's construction time."""
+    names = ("uniform_", "normal_", "kaiming_uniform_", "kaiming_normal_", "xavier_uniform_",
+             "xavier_normal_", "trunc_normal_")
+    saved = {n: getattr(torch.nn.init, n) for n in names}
+    for n in names:
+        setattr(torch.nn.init, n, lambda tensor, *a, **k: tensor)
+    try:
+        yield
+    finally:
+        for n, f in saved.items():
+            setattr(torch.nn.init, n, f)
+
+
+def _load_weights(module: torch.nn.Module, path: str):
+    """Load a state dict into a module built under _skip_init (strict: every weight must be there).
+
+    Copied into the module's own tensors rather than memory-mapped and assigned: either of those
+    keeps the checkpoint's memory instead of freeing it, and glibc then hands every encode fresh
+    pages (~1M page faults per 20 clips, 10-15% slower encoding) instead of reusing freed heap."""
+    module.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
 
 
 def apple_gpu() -> bool:
@@ -61,9 +87,9 @@ class LipReader:
         self.token_list = ["<blank>"] + [l.split()[0] for l in open(units, encoding="utf-8").read().splitlines()] + ["<eos>"]
         odim = len(self.token_list)
 
-        self.model = E2E(odim, args)
-        state = torch.load(os.path.join(MODELS, "vsr", "model.pth"), map_location="cpu", weights_only=True)
-        self.model.load_state_dict(state)
+        with _skip_init():
+            self.model = E2E(odim, args)
+        _load_weights(self.model, os.path.join(MODELS, "vsr", "model.pth"))
         # Your face: a fine-tuned copy of the visual model from onboarding (only the changed tensors)
         self.personal_vsr = False
         from .paths import PERSONAL_LM, PERSONAL_VSR
@@ -80,8 +106,9 @@ class LipReader:
             lm_path = os.path.join(MODELS, "lm", "model.pth")
             lm_args = get_model_conf(lm_path, os.path.join(MODELS, "lm", "model.json"))
             lm_class = dynamic_import_lm(getattr(lm_args, "model_module", "default"), lm_args.backend)
-            lm = lm_class(odim, lm_args)
-            torch_load(lm_path, lm)
+            with _skip_init():
+                lm = lm_class(odim, lm_args)
+            _load_weights(lm, lm_path)
             lm.eval()
         scorers["lm"] = lm
         # How you talk: a copy of the LM fine-tuned on your phrases (lipflow train-lm), scored
@@ -89,8 +116,9 @@ class LipReader:
         plm = None
         pl = PERSONAL_LM
         if lm is not None and personal and os.path.exists(pl):
-            plm = lm_class(odim, lm_args)
-            plm.load_state_dict(torch.load(pl, map_location="cpu", weights_only=True))
+            with _skip_init():
+                plm = lm_class(odim, lm_args)
+            _load_weights(plm, pl)
             plm.eval()
         self.personal_lm = plm is not None
         pw = PERSONAL_LM_WEIGHT if personal_weight is None else personal_weight
@@ -130,9 +158,26 @@ class LipReader:
     def encode(self, rois: np.ndarray) -> torch.Tensor:
         # Tried and measured on the benchmark, no gain: averaging with the mirrored clip (36.3% ->
         # 37.4% WER), beam 20, CTC weight 0.2/0.3, LM weight 0.2-0.6. Stock decoding stays.
+        return self.backend(self.frontend(rois))
+
+    @torch.inference_mode()
+    def frontend(self, rois: np.ndarray) -> torch.Tensor:
+        """(T, 96, 96) uint8 mouth crops -> (T, 512) visual features: the 3D conv + ResNet front end,
+        where each output frame only sees FRONTEND_CONTEXT input frames either side of it."""
         x = self.to_tensor(rois).unsqueeze(0).to(self.enc_device)
-        enc, _ = self.model.encoder(x, None)
-        return enc.squeeze(0).to(self.device)
+        return self.model.encoder.frontend(x)[0]
+
+    @torch.inference_mode()
+    def backend(self, feats: torch.Tensor) -> torch.Tensor:
+        """(T, 512) front-end features -> (T, adim) encoder output: the Conformer (sees the whole clip)."""
+        enc = self.model.encoder
+        xs = enc.embed(feats.unsqueeze(0))
+        xs, _ = enc.encoders(xs, None)
+        if isinstance(xs, tuple):
+            xs = xs[0]
+        if enc.normalize_before:
+            xs = enc.after_norm(xs)
+        return xs.squeeze(0).to(self.device)
 
     @torch.inference_mode()
     def greedy(self, enc: torch.Tensor) -> str:
@@ -150,7 +195,8 @@ class LipReader:
         for module in self.beam.full_scorers["decoder"].modules():
             if hasattr(module, "_mem_kv"):
                 del module._mem_kv
-        hyps = self.beam(enc)
+        # Stop once the n-best we return can't change any more (exact, see BeamSearch.settled)
+        hyps = self.beam(enc, nbest=max(nbest, 1))
         texts = []
         for h in hyps[:max(nbest, 1)]:
             t = self._clean(add_results_to_json([h.asdict()], self.token_list))
@@ -171,3 +217,48 @@ class LipReader:
 
     def warmup(self):
         self.read(np.zeros((25, 96, 96), dtype=np.uint8))
+
+
+FRONTEND_CONTEXT = 2  # the front end's 3D conv spans 5 frames: 2 either side
+
+
+class ClipEncoder:
+    """Encodes a recording while it is still growing, without redoing earlier work.
+
+    The live preview re-reads the whole clip every PREVIEW_EVERY seconds. Most of that work only
+    looks at a few frames around each frame: the mouth crop (landmarks smoothed over ±6 frames)
+    and the 3D-conv + ResNet front end (±2 frames, over half of the encoder on a CPU). For all but the
+    last few frames those results are final, so they are kept and only new frames are computed.
+    When you let go, what's left is the last ~20 frames and the Conformer, which sees the whole
+    clip. The result is the same as encoding the finished clip in one go.
+    """
+
+    def __init__(self, reader: LipReader):
+        self.reader = reader
+        self.rois = np.zeros((0, 96, 96), np.uint8)  # final mouth crops, frames [0, len)
+        self.feats: "torch.Tensor | None" = None     # final front-end features, frames [0, len)
+
+    def update(self, ts: list, grays: list, anchors: list) -> "tuple[np.ndarray, torch.Tensor] | tuple[None, None]":
+        """Mouth crops (T, 96, 96) and encoder output (T, adim) of the clip so far (resampled to 25
+        fps), or (None, None) if no face was found in it."""
+        from .face import final_rois, mouth_rois
+        idx = LipReader.resample(ts, len(ts))
+        frames, anc = [grays[i] for i in idx], [anchors[i] for i in idx]
+        done = len(self.rois)
+        tail = mouth_rois(frames, anc, start=done)
+        if tail is None:
+            return None, None
+        rois = np.concatenate([self.rois, tail]) if done else tail
+        n_final = final_rois(len(frames), anc)
+        if n_final > done:
+            self.rois = rois[:n_final].copy()
+
+        with torch.inference_mode():
+            nf = 0 if self.feats is None else len(self.feats)
+            lo = max(nf - FRONTEND_CONTEXT, 0)  # recompute from a little before, for context
+            new = self.reader.frontend(rois[lo:])[nf - lo:]
+            feats = new if self.feats is None else torch.cat([self.feats, new])
+            final = len(self.rois) - FRONTEND_CONTEXT  # needs the final crops on both sides
+            if final > nf:
+                self.feats = feats[:final].clone()
+            return rois, self.reader.backend(feats)

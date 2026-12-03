@@ -334,7 +334,8 @@ class BeamSearch(torch.nn.Module):
         return best_hyps
 
     def forward(
-        self, x: torch.Tensor, maxlenratio: float = 0.0, minlenratio: float = 0.0
+        self, x: torch.Tensor, maxlenratio: float = 0.0, minlenratio: float = 0.0,
+        nbest: int = 0,
     ) -> List[Hypothesis]:
         """Perform beam search.
 
@@ -346,6 +347,8 @@ class BeamSearch(torch.nn.Module):
                 If maxlenratio<0.0, its absolute value is interpreted
                 as a constant max output length.
             minlenratio (float): Input length ratio to obtain min output length.
+            nbest (int): if > 0, stop as soon as the `nbest` best results are settled
+                (see `settled`); only those first `nbest` results are then exact.
 
         Returns:
             list[Hypothesis]: N-best decoding results
@@ -371,6 +374,9 @@ class BeamSearch(torch.nn.Module):
             best = self.search(running_hyps, x)
             # post process of one iteration
             running_hyps = self.post_process(i, maxlen, maxlenratio, best, ended_hyps)
+            if nbest > 0 and self.settled(running_hyps, ended_hyps, nbest):
+                logging.info(f"{nbest}-best settled at {i}")
+                break
             # end detection
             if maxlenratio == 0.0 and end_detect([h.asdict() for h in ended_hyps], i):
                 logging.info(f"end detected at {i}")
@@ -410,6 +416,31 @@ class BeamSearch(torch.nn.Module):
                 + "\n"
             )
         return nbest_hyps
+
+    # Scores only ever go down as a hypothesis grows: the decoder and LM add log-probabilities, and
+    # the CTC prefix score of a longer prefix is never higher. Allow for float rounding anyway.
+    SETTLE_MARGIN = 0.01
+
+    def settled(self, running_hyps, ended_hyps: List[Hypothesis], nbest: int) -> bool:
+        """True when no running hypothesis can still enter the `nbest` best ended ones.
+
+        lipflow: upstream keeps searching until `end_detect` sees several more lengths without a
+        better ending, typically many steps after the n-best list stopped changing. With non-positive
+        per-token scores (all weights >= 0, no length bonus) a running hypothesis only loses score,
+        so once every one is below the nbest-th ended score, the n-best list is final.
+        """
+        if len(ended_hyps) < nbest:
+            return False
+        if any(w < 0 for w in self.weights.values()) or self.weights.get("length_bonus", 0) > 0:
+            return False
+        if len(running_hyps) == 0:
+            return True
+        kth = sorted((float(h.score) for h in ended_hyps), reverse=True)[nbest - 1]
+        return self._best_running_score(running_hyps) < kth - self.SETTLE_MARGIN
+
+    @staticmethod
+    def _best_running_score(running_hyps) -> float:
+        return max(float(h.score) for h in running_hyps)
 
     def post_process(
         self,

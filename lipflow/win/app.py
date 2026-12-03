@@ -20,7 +20,7 @@ from ..camera import Camera, Recording, mouth_view
 from ..cleanup import CHOICES, Cleaner, unavailable
 from ..dictation import (
     HISTORY, JOIN_WINDOW, MAX_SECONDS, PREVIEW_EVERY, TAIL_SECONDS, clip_problem, keep_clip, load_settings,
-    log_history, rois_for, save_settings, train_on_face,
+    log_history, read_recording, rois_for, save_settings, train_on_face,
 )
 from ..paths import HOME
 from ..vsr import LipReader
@@ -487,11 +487,11 @@ class Lipflow:
     def _preview(self, session: int, rec: Recording):
         if self.session != session:
             return
-        rois = rois_for(rec)
+        rois, enc = read_recording(self.reader, rec)
         if rois is None:
             self.ui(self.hud.set_text, "Can't see your face…")
             return
-        text = self.reader.greedy(self.reader.encode(rois))
+        text = self.reader.greedy(enc)
         if self.session == session and text:
             self.ui(self.hud.set_text, text.lower())
 
@@ -510,8 +510,7 @@ class Lipflow:
                   f"{rec.face_ratio:.0%}): {problem[0]}")
             self.ui(self.hud.show, "error", problem[0], problem[1], 2.2)
             return
-        rois = rois_for(rec)
-        enc = self.reader.encode(rois)
+        rois, enc = read_recording(self.reader, rec)
         t_enc = time.time() - t0
         if ob is not None:  # practice clip: keep it with its known text, don't paste
             raw = self.reader.greedy(enc)

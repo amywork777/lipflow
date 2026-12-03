@@ -2,8 +2,9 @@ Lipflow bundles code from these projects:
 
 - espnet/ — a trimmed copy of ESPnet (Apache License 2.0, Copyright 2017 Johns Hopkins
   University and ESPnet contributors), as vendored by Auto-AVSR and Chaplin. Lipflow patches:
-  distutils removed (Python 3.12+), device-agnostic CTC prefix scoring, and cached cross-attention
-  keys/values during beam search.
+  distutils removed (Python 3.12+), device-agnostic and vectorised CTC prefix scoring, cached
+  cross-attention keys/values and per-layer self-attention key/value caches during beam search,
+  and stopping the search once the n-best results can no longer change.
 - lipflow/mean_face.npy, lipflow/unigram5000_units.txt and the preprocessing in lipflow/face.py
   and lipflow/vsr.py are adapted from Auto-AVSR / Visual_Speech_Recognition_for_Multiple_Languages
   by Pingchuan Ma et al., Imperial College London (Apache License 2.0).

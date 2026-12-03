@@ -284,6 +284,10 @@ class BatchBeamSearch(BeamSearch):
             )
         return self.batchfy(best_hyps)
 
+    @staticmethod
+    def _best_running_score(running_hyps: BatchHypothesis) -> float:
+        return float(running_hyps.score.max())
+
     def post_process(
         self,
         i: int,

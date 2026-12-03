@@ -51,6 +51,19 @@ def rois_for(rec):
     return mouth_rois([grays[i] for i in idx], [anchors[i] for i in idx])
 
 
+def read_recording(reader, rec):
+    """(mouth crops, encoder output) of a recording so far, or (None, None) without a face.
+
+    Live previews and the final read of one recording share a ClipEncoder, so each preview only
+    processes the frames that arrived since the last one, and letting go of the key leaves just
+    the last few frames and the Conformer to run. Call it from one thread (the model thread)."""
+    from .vsr import ClipEncoder
+    enc = getattr(rec, "_clip_encoder", None)
+    if enc is None or enc.reader is not reader:  # first read, or the model was reloaded
+        enc = rec._clip_encoder = ClipEncoder(reader)
+    return enc.update(*rec.snapshot())
+
+
 def log_history(rec, candidates, text, secs, cleanup: str):
     os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
     with open(HISTORY, "a", encoding="utf-8") as f:

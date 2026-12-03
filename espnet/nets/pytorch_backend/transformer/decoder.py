@@ -13,7 +13,7 @@ from typing import Tuple
 import torch
 
 from espnet.nets.pytorch_backend.nets_utils import rename_state_dict
-from espnet.nets.pytorch_backend.transformer.attention import MultiHeadedAttention
+from espnet.nets.pytorch_backend.transformer.attention import MultiHeadedAttention, stack_kv, unbind_kv
 from espnet.nets.pytorch_backend.transformer.decoder_layer import DecoderLayer
 from espnet.nets.pytorch_backend.transformer.embedding import PositionalEncoding
 from espnet.nets.pytorch_backend.transformer.layer_norm import LayerNorm
@@ -184,14 +184,37 @@ class Decoder(BatchScorerInterface, torch.nn.Module):
 
         return y, new_cache
 
+    def forward_step(self, ys, kv, memory, memory_mask=None):
+        """Log-probabilities of the next token, keeping a per-layer key/value cache.
+
+        Same result as forward_one_step, but each layer caches the projected keys and values of
+        the prefix (2, batch, heads, ylen - 1, d_k) instead of its outputs, so a step costs the
+        same at the 40th token as at the first.
+
+        :param torch.Tensor ys: prefix token ids (batch, ylen)
+        :param List[torch.Tensor] kv: per-layer caches from the previous step, or None
+        :return: (log-probabilities (batch, odim), new per-layer caches)
+        """
+        x = self.embed(ys)[:, -1:]  # the embedding adds a position code, so embed the whole prefix
+        if kv is None:
+            kv = [None] * len(self.decoders)
+        new_kv = []
+        for c, decoder in zip(kv, self.decoders):
+            x, c = decoder.forward_step(x, c, memory, memory_mask)
+            new_kv.append(c)
+        y = x[:, -1]
+        if self.normalize_before:
+            y = self.after_norm(y)
+        if self.output_layer is not None:
+            y = torch.log_softmax(self.output_layer(y), dim=-1)
+        return y, new_kv
+
     # beam search API (see ScorerInterface)
     def score(self, ys, state, x):
         """Score."""
-        ys_mask = subsequent_mask(len(ys), device=x.device).unsqueeze(0)
-        logp, state = self.forward_one_step(
-            ys.unsqueeze(0), ys_mask, x.unsqueeze(0), cache=state
-        )
-        return logp.squeeze(0), state
+        logp, state = self.forward_step(ys.unsqueeze(0), state and [stack_kv([s]) for s in state],
+                                        x.unsqueeze(0))
+        return logp.squeeze(0), [unbind_kv(s)[0] for s in state]
 
     # batch beam search API (see BatchScorerInterface)
     def batch_score(
@@ -216,14 +239,14 @@ class Decoder(BatchScorerInterface, torch.nn.Module):
         else:
             # transpose state of [batch, layer] into [layer, batch]
             batch_state = [
-                torch.stack([states[b][l] for b in range(n_batch)])
+                stack_kv([states[b][l] for b in range(n_batch)])
                 for l in range(n_layers)
             ]
 
         # batch decoding
-        ys_mask = subsequent_mask(ys.size(-1), device=xs.device).unsqueeze(0)
-        logp, states = self.forward_one_step(ys, ys_mask, xs, cache=batch_state)
+        logp, states = self.forward_step(ys, batch_state, xs)
 
         # transpose state of [layer, batch] into [batch, layer]
-        state_list = [[states[l][b] for l in range(n_layers)] for b in range(n_batch)]
+        per_layer = [unbind_kv(s) for s in states]
+        state_list = [[per_layer[l][b] for l in range(n_layers)] for b in range(n_batch)]
         return logp, state_list
