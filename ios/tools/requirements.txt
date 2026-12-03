@@ -1,0 +1,9 @@
+torch==2.7.0
+coremltools==9.0
+numpy==1.26.4
+opencv-python==4.10.0.84
+mediapipe==0.10.21
+sentencepiece==0.2.3
+six==1.17.0
+pytest==9.2.0
+opencv-contrib-python==4.10.0.84
