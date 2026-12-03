@@ -1,7 +1,7 @@
 import AVFoundation
 import MediaPipeTasksVision
 
-/// All capture state and Vision work live on one serial queue. Frames are never persisted.
+/// All capture state and Vision work live on one serial queue. Frames stay in memory here; Flow can explicitly save aligned mouth crops.
 final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let session = AVCaptureSession()
     let queue = DispatchQueue(label: "lipflow.camera")
