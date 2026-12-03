@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-03",
+  "xcode": "27.1 (27A9275)",
+  "simulator": "iOS 27.1, isolated Lipflow Prototype (iPhone Duo)",
+  "simulator_build": "passed",
+  "swift_unit_tests": {"passed": 5, "failed": 0},
+  "swift_ui_tests": {"passed": 1, "failed": 0},
+  "desktop_preprocessing_tests": {"passed": 4, "failed": 0},
+  "roi_fixture_max_allowed_pixel_error": 1,
+  "model_dynamic_lengths_tested_on_simulator": [10, 192, 250],
+  "screenshots": ["01-home.png", "02-setup.png", "03-sample-transcript.png"],
+  "screenshot_directory": "~/Desktop/lipflow-ios/",
+  "physical_devices_connected": 0,
+  "not_verified": ["physical front-camera capture", "silent speech accuracy on iPhone", "physical Action Button", "personalized model import on device", "iPhone latency, memory and thermal behavior"]
+}
