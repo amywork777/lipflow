@@ -16,6 +16,7 @@ import time
 import tkinter as tk
 from dataclasses import dataclass
 
+from .. import emoji
 from ..camera import Camera, Recording, mouth_view
 from ..cleanup import CHOICES, Cleaner, unavailable
 from ..dictation import (
@@ -505,6 +506,10 @@ class Lipflow:
             self.ui(ob.clip_done, False, f"{problem[0]}. {problem[1]}.")
             self.ui(self.hud.hide)
             return
+        faces = emoji.faces_of(rec) if ob is None and self.settings.get("face_emoji", True) else []
+        if problem and faces and problem[0] == "No lip movement":
+            self._type_emoji(faces)
+            return
         if problem:
             print(f"[lipflow] skipped {rec.duration:.1f}s clip ({len(rec.ts)} frames, face in "
                   f"{rec.face_ratio:.0%}): {problem[0]}")
@@ -527,11 +532,15 @@ class Lipflow:
         t_beam = time.time() - t0 - t_enc
         if not candidates or not candidates[0]:
             print(f"[lipflow] {rec.duration:.1f}s clip: nothing read")
+            if faces:
+                self._type_emoji(faces)
+                return
             self.ui(self.hud.show, "error", "Couldn't read that", "Try again, a little slower", 2.2)
             return
         self.ui(self.hud.set_text, candidates[0].lower())
         ctx = self.ctx
         text = self.cleaner(candidates, context=" ".join(self.context[-3:]), names=ctx.names if ctx else None)
+        text = emoji.add_emoji(text, faces)
         t_all = time.time() - t0
         print(f"[lipflow] {rec.duration:.1f}s clip → raw: {candidates[0]!r}\n"
               f"          → typed: {text!r}  (encode {t_enc:.2f}s, beam {t_beam:.2f}s, total {t_all:.2f}s)")
@@ -546,6 +555,14 @@ class Lipflow:
         self.context.append(text)
         log_history(rec, candidates, text, t_all, self.cleaner.describe())
         keep_clip(rois, candidates, text, self.settings)
+        self.ui(paste_text if self.opts.paste else copy_text, out if self.opts.paste else text)
+        self.ui(self.hud.show, "done", "Pasted" if self.opts.paste else "Copied", text, 2.4)
+
+    def _type_emoji(self, faces: list[str]):
+        text = "".join(faces)
+        print(f"[lipflow] face only → typed: {text!r}")
+        out = " " + text if self.last_paste_at and time.time() - self.last_paste_at < JOIN_WINDOW else text
+        self.last_output, self.last_paste_at = text, time.time()
         self.ui(paste_text if self.opts.paste else copy_text, out if self.opts.paste else text)
         self.ui(self.hud.show, "done", "Pasted" if self.opts.paste else "Copied", text, 2.4)
 
