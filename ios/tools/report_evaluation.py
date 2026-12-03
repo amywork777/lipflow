@@ -1,0 +1,26 @@
+import json,statistics
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+def wer(text):
+ a='BORN IN NEW YORK CITY AND RAISED MOSTLY IN CHICAGO NANCY DAVIS GRADUATED FROM SMITH COLLEGE IN NINETEEN FORTY THREE'.split(); b=text.split(); row=list(range(len(b)+1))
+ for i,x in enumerate(a):
+  nxt=[i+1]
+  for j,y in enumerate(b): nxt.append(min(nxt[-1]+1,row[j+1]+1,row[j]+(x!=y)))
+  row=nxt
+ return row[-1]/len(a)
+lines=['# Lipflow iOS evaluation — 2026-12-03','', 'Provisional recommendation: retain int8 weights, greedy CTC, aligned 96px ROI → centered 88px input at 25 fps, and manual capture. Do not enable motion auto-capture by default. This is a smoke evaluation, not evidence of the best setup on held-out silent speech.','', 'Host: Apple M4 Max, 36 GB memory; coremltools 9.0. One bundled 192-frame public sample, previously used for parity, was evaluated. No independent held-out corpus was supplied; training overlap is unknown. WER below is raw word edit distance (including number wording), not held-out WER. Warm inference: one warm-up, three timed predictions; median reported. Runs shared this Mac with conversion work, so timings are indicative and confounded by contention. CPU_AND_NE allows CPU fallback and does not establish Neural Engine residency. No new simulator or physical iPhone timing was measured.','', '| Model | Package MiB | CPU median s | CPU+NE policy median s | Sample WER (CPU) |','|---|---:|---:|---:|---:|']
+for name,file,path in [('int8','evaluation.json',Path(__file__).resolve().parents[3]/'lipflow-ios/ios/Lipflow/Resources/VisualCTC.mlpackage'),('FP16','evaluation-fp16.json',Path('/private/tmp/LipflowFP16.mlpackage')),('palette4','evaluation-palette4.json',Path('/private/tmp/LipflowPalette4.mlpackage'))]:
+ f=root/'reports'/file
+ if not f.exists(): lines.append(f'| {name} | pending | pending | pending | pending |'); continue
+ rows=json.loads(f.read_text()); selected=[r for r in rows if r.get('fps')==25 and r.get('crop_offset')==4]
+ vals={r['compute']:r for r in selected}; size=sum(p.stat().st_size for p in path.rglob('*') if p.is_file())/2**20
+ def timing(k): return f"{statistics.median(vals[k]['seconds']):.3f}" if k in vals else 'unavailable'
+ w=f"{wer(vals['CPU_ONLY']['text']):.0%}" if 'CPU_ONLY' in vals else 'unavailable'
+ lines.append(f'| {name} | {size:.1f} | {timing("CPU_ONLY")} | {timing("CPU_AND_NE")} | {w} |')
+lines+=['','| int8 input fps | 88px crop offset within 96px ROI | CPU median s | Sample WER |','|---|---:|---:|---:|']
+for r in json.loads((root/'reports/evaluation.json').read_text()):
+ if r.get('compute')=='CPU_ONLY' and 'seconds' in r: lines.append(f"| {r['fps']} | {r['crop_offset']} | {statistics.median(r['seconds']):.3f} | {wer(r['text']):.0%} |")
+lines+=['','Offsets 0/4/8 move both crop axes; these test misalignment sensitivity, not different model spatial dimensions. Lower fps drops frames without retraining and changes temporal scale. Keep the trained center/25 fps pipeline pending independent validation.','', '| Decoder (PyTorch CPU, same encoder output) | Decode seconds | Sample WER |','|---|---:|---:|']
+for name,r in json.loads((root/'reports/decoder.json').read_text()).items(): lines.append(f"| {name} | {r['decode_seconds']:.3f} | {wer(r['text']):.0%} |")
+lines+=['','Beam width 20, CTC weight 1, LM weight 0.3, no attention decoder or pre-beam pruning. Single decode timing, not warmed repeated latency. The supplied Transformer LM adds ~205 MiB on disk and is not yet exported to Core ML/iOS. Its sample improvement does not justify its latency/storage for the default prototype.','', 'AirPods feasibility: `ios/Experiments/HeadphoneTrigger.swift` is a standalone, opt-in callback prototype, not wired into the app. Swift type-check passed. It observes user acceleration, calibrates a resting floor for two seconds, requires 0.2 s sustained motion, stops after 0.8 s quiet or ten seconds, and reports timestamp-derived Hz. Errors/gaps stop updates. The host must connect callbacks to capture, include NSMotionUsageDescription, handle foreground lifecycle and obtain camera permission. Thresholds are hypotheses; head turns, walking and chewing can trigger it.','', 'Apple documents availability checks, motion callbacks, and the required privacy key, but gives no guaranteed headphone sampling frequency or configurable headphone update interval. Do not apply CMMotionManager rate guarantees to CMHeadphoneMotionManager. If actual delivery is 25 Hz, Nyquist is 12.5 Hz: potentially enough for gross motion envelopes, not audio-frequency jaw vibration; that is a conditional estimate, not a measurement. Only real AirPods + iPhone trials can determine speaking/silent-mouthing sensitivity, false triggers and onset clipping. Measure timestamps and compare resting, chewing, walking and speaking trials before considering auto-start. Source: https://developer.apple.com/documentation/coremotion/cmheadphonemotionmanager','', 'Remaining acceptance work: speaker-disjoint silent-phone clips and transcripts, fixed held-out split, repeated isolated Mac runs with compute-plan profiling, simulator latency, physical iPhone thermal/memory/latency testing, and labeled AirPods trials. No merge or release.']
+(root.parents[0]/'eval-report.md').write_text('\n'.join(lines)+'\n')
