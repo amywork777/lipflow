@@ -37,6 +37,7 @@ def load(personal=None):
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
     p.add_argument('--personal')
+    p.add_argument('--precision', choices=['fp16', 'int8', 'palette4'], default='int8')
     p.add_argument('--output', default='ios/Lipflow/Resources/VisualCTC.mlpackage')
     args = p.parse_args()
     torch.set_num_threads(4)
@@ -58,7 +59,13 @@ if __name__ == '__main__':
         traced = torch.jit.trace(model, example, check_trace=False)
     converted = ct.convert(traced, inputs=[ct.TensorType(name='video', shape=(1,1,ct.RangeDim(10,250,default=50),88,88))], outputs=[ct.TensorType(name='logits')], minimum_deployment_target=ct.target.iOS17, compute_precision=ct.precision.FLOAT16)
     config = ct.optimize.coreml.OptimizationConfig(global_config=ct.optimize.coreml.OpLinearQuantizerConfig(mode='linear_symmetric', dtype='int8', weight_threshold=512))
-    quantized = ct.optimize.coreml.linear_quantize_weights(converted, config=config)
+    if args.precision == 'fp16':
+        quantized = converted
+    elif args.precision == 'palette4':
+        config = ct.optimize.coreml.OptimizationConfig(global_config=ct.optimize.coreml.OpPalettizerConfig(nbits=4, mode='kmeans', weight_threshold=512))
+        quantized = ct.optimize.coreml.palettize_weights(converted, config=config)
+    else:
+        quantized = ct.optimize.coreml.linear_quantize_weights(converted, config=config)
     quantized.user_defined_metadata['lipflow.format'] = 'visual-ctc-v1'
     quantized.user_defined_metadata['lipflow.personalized'] = str(bool(args.personal)).lower()
     quantized.save(args.output)
