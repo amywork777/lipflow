@@ -36,3 +36,29 @@ public enum Resample {
         return lo
     }
 }
+
+/// Which frames of a video make a benchmark clip, and their timestamps: `lipflow/offline.py`
+/// `load_clip` (OpenCV/FFmpeg). Seeking to `start` lands on frame `(int)(start * fps + 0.5)`
+/// (`CvCapture_FFMPEG::seek`); clip frame i gets the time `start + i / fps`, and frames are kept
+/// while that time is <= `end`.
+public struct VideoClipTiming: Sendable {
+    public let fps: Double, start: Double, end: Double
+
+    public init(fps: Double, start: Double, end: Double) {
+        self.fps = fps
+        self.start = start
+        self.end = end
+    }
+
+    /// The index (from the video's first frame) of the clip's first frame.
+    public var firstFrame: Int { Int((start * fps + 0.5).rounded(.down)) }
+
+    public func time(ofClipFrame i: Int) -> Double { start + Double(i) / fps }
+
+    /// The number of frames `load_clip` keeps (if the video is long enough).
+    public var frameCount: Int {
+        var i = 0
+        while time(ofClipFrame: i) <= end { i += 1 }
+        return i
+    }
+}

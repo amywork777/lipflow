@@ -8,9 +8,12 @@ Writes:
     OUTDIR/bench.json a list, one entry per sentence:
         {"file": "NN.u8", "frames": T, "text": reference transcript (UPPERCASE),
          "nbest": LipReader.beam_search(enc, nbest=5) with beam 4, personal=False (list of str),
-         "video": source video name, "start": s, "end": s}
+         "video": the source video, relative to the repo root (e.g. samples/2016-03-12.mov),
+         "start": s, "end": s (the clip's span in the video, as lipflow/bench.py cut it)}
 
-`check_coreml.py` reads the same folder (its "nbest" is the PyTorch reference it compares against).
+`check_coreml.py` and LipflowKit's `lipflow-bench` read the same folder (their "nbest" is the PyTorch
+reference they compare against); `lipflow-video-bench` also re-reads each clip from "video" between
+"start" and "end" to compare Vision landmarks with MediaPipe's.
 The encoder runs on the CPU by default so the n-best does not depend on the machine's GPU.
 """
 from __future__ import annotations
@@ -35,7 +38,7 @@ def main():
     ap.add_argument("--device", default="cpu", help="encoder device (default cpu, for reproducible n-best)")
     args = ap.parse_args()
 
-    from lipflow.bench import build
+    from lipflow.bench import SAMPLES, build
     from lipflow.vsr import LipReader
 
     os.makedirs(args.outdir, exist_ok=True)
@@ -50,7 +53,8 @@ def main():
         rois.tofile(os.path.join(args.outdir, name))
         nbest = reader.beam_search(reader.encode(rois), nbest=5)
         out.append({"file": name, "frames": int(rois.shape[0]), "text": str(it["text"]), "nbest": nbest,
-                    "video": str(it["video"]), "start": float(it["start"]), "end": float(it["end"])})
+                    "video": os.path.relpath(os.path.join(SAMPLES, f"{it['video']}.mov"), ROOT),
+                    "start": float(it["start"]), "end": float(it["end"])})
         print(f"[{i + 1}/{len(items)}] {nbest[0]}", flush=True)
     with open(os.path.join(args.outdir, "bench.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1)

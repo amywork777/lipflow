@@ -125,6 +125,15 @@ final class ResampleTests: XCTestCase {
         XCTAssertEqual(Resample.indices(times: [0, 0.2]), [0, 1, 1, 1, 1, 1])
     }
 
+    /// `offline.load_clip` on the first benchmark sentence: 29.97 fps, 12.078 s to 20.419 s starts at
+    /// frame 362 (checked against OpenCV) and keeps 250 frames, which resample to 208.
+    func testVideoClipTiming() {
+        let c = VideoClipTiming(fps: 29.97, start: 12.078, end: 20.419)
+        XCTAssertEqual(c.firstFrame, 362)
+        XCTAssertEqual(c.frameCount, 250)
+        XCTAssertEqual(Resample.indices(times: (0..<c.frameCount).map { c.time(ofClipFrame: $0) }).count, 208)
+    }
+
     func testMatchesPythonFixture() throws {
         guard let root = try Fixtures.json("crops.json") as? [String: Any] else { throw XCTSkip("no crops.json") }
         var checked = 0

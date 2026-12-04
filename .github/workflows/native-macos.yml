@@ -70,6 +70,10 @@ jobs:
         if: hashFiles('native/LipflowKit/Package.swift') != ''
         run: swift run -c release --package-path native/LipflowKit lipflow-bench native/build/models native/build/bench
 
+      - name: "Vision face tracking vs MediaPipe (the app's landmarks, on the sample videos)"
+        if: hashFiles('native/LipflowKit/Package.swift') != ''
+        run: swift run -c release --package-path native/LipflowKit lipflow-video-bench native/build/models native/build/bench "$PWD"
+
       - name: Signing identity (only when the Apple secrets are set)
         if: env.HAS_SIGNING == 'true' && hashFiles('native/App/Package.swift') != ''
         env:
