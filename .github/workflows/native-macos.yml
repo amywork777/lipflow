@@ -36,26 +36,27 @@ jobs:
         with:
           path: native/build/models
           key: coreml-${{ hashFiles('native/export/**', 'espnet/**', 'lipflow/vsr.py', 'scripts/download-models.sh') }}
+      - name: Export venv (torch 2.7 + coremltools 9, pinned)
+        run: |
+          uv venv -q -p 3.11 .export-venv
+          uv pip install -q -p .export-venv -r native/export/requirements.txt
       - name: Export the Core ML models
         if: steps.coreml.outputs.cache-hit != 'true'
         run: |
-          uv venv -q .export-venv
-          uv pip install -q -p .export-venv -r native/export/requirements.txt
-          .export-venv/bin/python native/export/export_coreml.py native/build/models
+          .export-venv/bin/python native/export/export_coreml.py --out native/build/models
           du -sh native/build/models/*
 
+      - name: Benchmark sentences and the Python app's answers
+        run: uv run python native/export/dump_bench.py native/build/bench
+
       - name: Core ML vs PyTorch on the benchmark sentences
-        run: |
-          [ -x .export-venv/bin/python ] || { uv venv -q .export-venv && uv pip install -q -p .export-venv -r native/export/requirements.txt; }
-          .export-venv/bin/python native/export/check_coreml.py native/build/models
+        run: .export-venv/bin/python native/export/check_coreml.py --models native/build/models --bench native/build/bench
 
       - name: Swift engine tests
         run: swift test --package-path native/LipflowKit
 
       - name: Swift engine end to end on the benchmark sentences
-        run: |
-          uv run python native/export/dump_bench.py native/build/bench
-          swift run -c release --package-path native/LipflowKit lipflow-bench native/build/models native/build/bench
+        run: swift run -c release --package-path native/LipflowKit lipflow-bench native/build/models native/build/bench
 
       - name: Signing identity (only when the Apple secrets are set)
         if: env.P12 != ''
