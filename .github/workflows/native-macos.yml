@@ -16,6 +16,8 @@ jobs:
   build:
     runs-on: macos-15  # Apple Silicon
     timeout-minutes: 90
+    env:
+      HAS_SIGNING: ${{ secrets.DEVELOPER_ID_P12_BASE64 != '' }}  # secrets can't be read in `if:`
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,7 +65,7 @@ jobs:
         run: swift run -c release --package-path native/LipflowKit lipflow-bench native/build/models native/build/bench
 
       - name: Signing identity (only when the Apple secrets are set)
-        if: env.P12 != '' && hashFiles('native/App/Package.swift') != ''
+        if: env.HAS_SIGNING == 'true' && hashFiles('native/App/Package.swift') != ''
         env:
           P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
           P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
