@@ -6,8 +6,10 @@ name: native-macos
 # (see native/App/README.md); otherwise an ad-hoc signed DMG for testing.
 
 on:
-  # Manual only until native/export, native/LipflowKit and native/App land; then also on push and
-  # pull_request for paths native/**, this file, lipflow/vsr.py and espnet/**.
+  push:
+    paths: ["native/**", ".github/workflows/native-macos.yml", "lipflow/vsr.py", "espnet/**"]
+  pull_request:
+    paths: ["native/**", ".github/workflows/native-macos.yml", "lipflow/vsr.py", "espnet/**"]
   workflow_dispatch:
 
 jobs:
@@ -53,13 +55,15 @@ jobs:
         run: .export-venv/bin/python native/export/check_coreml.py --models native/build/models --bench native/build/bench
 
       - name: Swift engine tests
+        if: hashFiles('native/LipflowKit/Package.swift') != ''
         run: swift test --package-path native/LipflowKit
 
       - name: Swift engine end to end on the benchmark sentences
+        if: hashFiles('native/LipflowKit/Package.swift') != ''
         run: swift run -c release --package-path native/LipflowKit lipflow-bench native/build/models native/build/bench
 
       - name: Signing identity (only when the Apple secrets are set)
-        if: env.P12 != ''
+        if: env.P12 != '' && hashFiles('native/App/Package.swift') != ''
         env:
           P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
           P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
@@ -81,12 +85,14 @@ jobs:
           fi
 
       - name: Build Lipflow.app and Lipflow.dmg
+        if: hashFiles('native/App/Package.swift') != ''
         env:
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: native/scripts/build-app.sh native/build/models
 
       - uses: actions/upload-artifact@v4
+        if: hashFiles('native/App/Package.swift') != ''
         with:
           name: Lipflow-dmg
           path: dist/Lipflow.dmg
