@@ -76,11 +76,11 @@ enum KeyLayout {
             let maxLength = 4
             for code in 0..<128 {
                 var deadKeyState: UInt32 = 0
-                var length: UniCharCount = 0
+                var length = 0  // UniCharCount, which Swift imports as Int
                 var chars = [UniChar](repeating: 0, count: maxLength)
                 let status = UCKeyTranslate(layout, UInt16(code), UInt16(kUCKeyActionDisplay), 0, keyboardType,
                                             OptionBits(kUCKeyTranslateNoDeadKeysMask), &deadKeyState,
-                                            UniCharCount(maxLength), &length, &chars)
+                                            maxLength, &length, &chars)
                 if status == noErr, length == 1, chars[0] == target {
                     return CGKeyCode(code)
                 }

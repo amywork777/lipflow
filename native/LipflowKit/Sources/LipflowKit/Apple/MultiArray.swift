@@ -120,7 +120,8 @@ enum MultiArray {
             }
         default:
             #if arch(arm64)
-            if array.dataType == .float16 {
+            // Float16 buffer access needs macOS 15 / iOS 18; older systems take the slow path below.
+            if #available(macOS 15.0, iOS 18.0, *), array.dataType == .float16 {
                 array.withUnsafeBufferPointer(ofType: Float16.self) { ptr in
                     forEachOffset(shape: shape, strides: strides) { i, o in out[i] = Float(ptr[o]) }
                 }
