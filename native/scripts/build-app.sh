@@ -113,6 +113,10 @@ du -sh "$MODELS_OUT"
 
 # -- icon ---------------------------------------------------------------------------------------
 ICON_PNG="$RES_SRC/AppIcon.png"
+if [[ ! -f "$ICON_PNG" ]]; then  # draw the default icon (pink squircle, white mouth)
+  ICON_PNG="$WORK/AppIcon.png"
+  swift "$(dirname "$0")/make-icon.swift" "$ICON_PNG" >/dev/null || true
+fi
 if [[ -f "$ICON_PNG" ]]; then
   step "Making AppIcon.icns from $ICON_PNG"
   ICONSET="$WORK/AppIcon.iconset"
@@ -125,7 +129,7 @@ if [[ -f "$ICON_PNG" ]]; then
   "$PLIST_BUDDY" -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null \
     || "$PLIST_BUDDY" -c "Set :CFBundleIconFile AppIcon" "$APP/Contents/Info.plist"
 else
-  echo "(no $ICON_PNG: the app gets the generic icon)"
+  echo "(could not draw an icon: the app gets the generic one)"
 fi
 
 # -- weak link check ----------------------------------------------------------------------------

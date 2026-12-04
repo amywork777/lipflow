@@ -23,6 +23,12 @@ jobs:
         with:
           fetch-depth: 0  # git describe for the version
       - uses: astral-sh/setup-uv@v6
+      - name: Newest Xcode (the macOS 26 SDK compiles in Apple Intelligence cleanup)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; else echo "no Xcode 26 on this image"; fi
+          xcodebuild -version
+          swift --version
 
       - uses: actions/cache@v4
         with:
