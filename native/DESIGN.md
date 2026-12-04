@@ -41,11 +41,16 @@ native/
      re-centre.
    - Fit a 2D similarity onto `STABLE_REFERENCE`, replicating OpenCV `estimateAffinePartial2D`
      with LMEDS on 4 points:
-     1. Try all 6 two-point models and keep the one with the lowest median squared error.
+     1. Try the 13 two-point models that OpenCV's random generator draws (they cover 5 of the 6
+        pairs; "all 6 pairs" disagreed with cv2 in ~1% of fits with an outlier). Keep the one with
+        the lowest median squared error.
      2. Mark as inliers the points whose squared error is within
         `(2.5 * 1.4826 * (1 + 5/(n-2)) * sqrt(median))^2`.
      3. Refine by least squares (Levenberg-Marquardt) on the inliers.
-   - Warp to 256x256 with bilinear sampling and a black border.
+     4. Fallback for degenerate anchors: least squares, then a plain translation.
+     The Swift fit matches cv2 exactly over 20,000 random trials.
+   - Warp to 256x256 with OpenCV's fixed-point bilinear sampling (reproduced exactly) and a
+     black border.
    - Cut a 96x96 patch centred on the mouth (clamped).
    - Output: uint8.
 4. **Tensor:** centre-crop 88x88, `(x/255 - 0.421) / 0.165`, shape (1, 1, T, 88, 88).
@@ -116,10 +121,14 @@ output).
 - beam 4
 - weights: decoder 0.9, ctc 0.1, lm 0.3, length bonus 0
 - pre-beam on the decoder scores, size `int(1.5 * beam)` = 6 (the CTC scores only those tokens)
-- maxlen = T
+- maxlen = min(T, 512): the decoder's position table has 512 rows
 - `end_detect(M=3, D_end=-10)`, plus stop as soon as the n-best is settled
   (`BeamSearch.settled`, margin 0.01)
 - n-best = 5
+- eos always gets its CTC score, even outside the pre-beam (as ESPnet does); blank is always -1e10
+- exact ties in the top-k: by default the Swift search breaks them the way PyTorch's top-k does,
+  which is what ESPnet does; `Config.ties = .lowerIndexFirst` reproduces `reference.py`'s
+  ordering. The two differ only on exact ties, which never occur in the fixtures or the real data.
 
 **Each step:**
 1. Score every running hypothesis with the decoder and the LM (full vocabulary).
@@ -135,6 +144,16 @@ output).
 
 `export/reference.py` must reproduce `LipReader.beam_search(enc, nbest=5)` exactly on the 38
 benchmark sentences. The Swift `BeamSearch` must match `reference.py`.
+
+## Vision landmarks (to tune against MediaPipe on the benchmark video)
+
+- **Eyes:** centres of Vision's eye regions, assigned by position in the image rather than by
+  Vision's left/right names.
+- **Nose base:** the mean of the 3 lowest points of the `nose` region.
+- **Mouth:** the average of the outer-lip and inner-lip centres.
+- **mouthOpen:** the inner lips' height over the outer lips' width.
+- **Grey levels:** the BGRA → grey conversion uses OpenCV's exact 15-bit weights. The 14-bit
+  variant is off by one grey level for 0.26% of colours.
 
 ## Acceptance
 
