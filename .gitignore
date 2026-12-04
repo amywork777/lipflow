@@ -4,3 +4,7 @@ __pycache__/
 models/
 samples/
 .pytest_cache/
+native/build/
+.export-venv/
+dist/
+native/**/.build/
