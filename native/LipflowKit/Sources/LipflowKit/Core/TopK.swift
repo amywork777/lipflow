@@ -6,9 +6,10 @@ import Foundation
 /// PyTorch (`aten/src/ATen/native/TopKImpl.h`) builds `(value, index)` pairs and, when
 /// `k * 64 <= n`, runs `std::partial_sort` with `x.value > y.value` (NaN first). Lipflow's top-k
 /// calls (pre-beam 6 of V = 5049, beam 4 of B x V) always take that path, so libstdc++'s
-/// `partial_sort` (heap select + heap sort, the reference runs on Linux) is replayed here exactly.
-/// Otherwise PyTorch uses `std::nth_element` + `std::sort`, whose tie order is not replayed: that
-/// path (only small toy vocabularies) orders ties by index.
+/// `partial_sort` (heap select + heap sort) is replayed here exactly: the order of PyTorch on Linux,
+/// where the Python reference runs (PyTorch on macOS links libc++, whose heap orders ties
+/// differently). Otherwise PyTorch uses `std::nth_element` + `std::sort`, whose tie order is not
+/// replayed: that path (only small toy vocabularies) orders ties by index, as `.lowerIndexFirst`.
 public enum TopK {
     public enum TieOrder: Sendable {
         /// PyTorch's CPU `topk` (see the type's documentation).

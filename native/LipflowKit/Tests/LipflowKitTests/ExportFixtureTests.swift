@@ -112,10 +112,17 @@ final class ExportFixtureTests: XCTestCase {
         guard let root = try Fixtures.json("beam_toy.json") as? [String: Any] else {
             throw XCTSkip("no beam_toy.json (native/export/fixtures.py)")
         }
+        for ties in [TopK.TieOrder.torch, .lowerIndexFirst] {  // the fixture has no ties: both agree
+            try runBeamToy(root, ties: ties)
+        }
+    }
+
+    func runBeamToy(_ root: [String: Any], ties: TopK.TieOrder) throws {
         let T = root.int("T"), V = root.int("V")
         let dec = ToyDecoder(tok: flat(root["dec_tok"]), hist: flat(root["dec_hist"]), V: V)
         let lm = ToyLM(tok: flat(root["lm_tok"]), prev: flat(root["lm_prev"]), V: V)
         var config = BeamSearch.Config(beam: root.int("beam"))
+        config.ties = ties
         let w = root.dict("weights")
         if let d = w["decoder"] as? NSNumber { config.decoderWeight = d.floatValue }
         if let c = w["ctc"] as? NSNumber { config.ctcWeight = c.floatValue }

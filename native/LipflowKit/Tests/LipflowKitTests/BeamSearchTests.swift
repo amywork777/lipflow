@@ -11,6 +11,13 @@ final class TopKTests: XCTestCase {
         XCTAssertEqual(TopK.indices(v, k: 4), [1, 3, 4, 2])
     }
 
+    func testLowerIndexFirst() {
+        XCTAssertEqual(TopK.indices([Float](repeating: 0, count: 4 * 5049), k: 4, ties: .lowerIndexFirst), [0, 1, 2, 3])
+        let v: [Float] = [1, 5, 5, 5, 5, 0, 7, 5] + [Float](repeating: 0, count: 600)
+        XCTAssertEqual(TopK.indices(v, k: 4, ties: .lowerIndexFirst), [6, 1, 2, 3])
+        XCTAssertEqual(TopK.indices([2, 9, 2, 9, 3], k: 3, ties: .lowerIndexFirst), [1, 3, 4])
+    }
+
     func testDistinctValues() {
         var rng = SplitMix(5)
         let v = (0..<3000).map { _ in Float(rng.next() % 100_000) / 7 }
@@ -154,6 +161,25 @@ final class BeamSearchTests: XCTestCase {
         XCTAssertTrue(search.settled(running: [], ended: ended, nbest: 2))
         XCTAssertTrue(search.settled(running: [Hypothesis(yseq: [2, 1], score: -2.02)], ended: ended, nbest: 2))
         XCTAssertFalse(search.settled(running: [Hypothesis(yseq: [2, 1], score: -2.005)], ended: ended, nbest: 2))
+    }
+
+    /// maxlen = min(T, maxLength): every hypothesis ends at the last step, with eos appended once.
+    func testMaxLength() throws {
+        let V = 5, eos = 4, T = 10
+        let flat: [Float] = [-9, -1, -1.2, -1.4, -30]  // eos very unlikely
+        let dec = ReplayModel(table: [:], vocab: V, fallback: flat)
+        var cfg = BeamSearch.Config(beam: 2)
+        cfg.maxLength = 3
+        let search = BeamSearch(decoder: dec, lm: nil, vocab: V, sos: eos, eos: eos, config: cfg)
+        let ctc = [Float](repeating: log(0.2), count: T * V)
+        let hyps = try search.search(ctcLogp: ctc, frames: T, nbest: 1)
+        XCTAssertFalse(hyps.isEmpty)
+        for h in hyps {
+            XCTAssertEqual(h.yseq.count, 5)  // sos + 3 tokens + eos
+            XCTAssertEqual(h.yseq.last, eos)
+            XCTAssertNotEqual(h.yseq[3], eos)
+        }
+        XCTAssertEqual(dec.calls, 3)
     }
 
     func testStableSort() {
