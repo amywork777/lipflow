@@ -62,9 +62,10 @@ def is_word(w: str) -> bool:
     w = w.lower().replace("'", "")
     if w in _DICT:
         return True
-    # the dictionary has no inflections: try stems (planks→plank, served→serve, stopped→stop)
-    for suf, add in (("ies", "y"), ("es", ""), ("s", ""), ("ed", ""), ("ed", "e"), ("ing", ""), ("ing", "e"),
-                     ("er", ""), ("est", ""), ("ly", "")):
+    # the dictionary has no inflections: try stems (planks→plank, served→serve, stopped→stop,
+    # denied→deny, earlier→early)
+    for suf, add in (("ies", "y"), ("ied", "y"), ("ier", "y"), ("iest", "y"), ("es", ""), ("s", ""), ("ed", ""),
+                     ("ed", "e"), ("ing", ""), ("ing", "e"), ("er", ""), ("est", ""), ("ly", "")):
         if w.endswith(suf) and len(w) - len(suf) >= 3:
             stem = w[: -len(suf)] + add
             if stem in _DICT or (len(stem) > 3 and stem[-1] == stem[-2] and stem[:-1] in _DICT):
