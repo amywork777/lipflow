@@ -50,7 +50,7 @@ do {
     fail("cannot load the models from \(modelsDir.path): \(error)")
 }
 print(String(format: "models ready in %.2f s (encoder on %@)", milliseconds(since: t0) / 1000,
-             reader.models.encoderUnits == .all ? "all units" : "CPU+GPU"))
+             String(describing: reader.models.encoderUnits)))
 
 var swiftErrors = 0, pythonErrors = 0, words = 0
 var top1Same = 0, nbestSame = 0

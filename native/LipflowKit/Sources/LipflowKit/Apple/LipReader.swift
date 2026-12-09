@@ -35,8 +35,7 @@ public final class LipReader {
     }
 
     /// `count` 96x96 uint8 mouth crops (25 fps) -> encoder outputs. The encoder accepts 8 to 1500
-    /// frames. If the Neural Engine's float16 overflows (non-finite outputs), the encoder is moved to
-    /// `.cpuAndGPU` for good and the clip encoded again.
+    /// frames. CoreMLModels retries recoverable encoder failures on the CPU.
     public func encode(crops: [UInt8], count: Int) throws -> Encoded {
         guard (8...1500).contains(count) else {
             throw LipflowError.badInput("the encoder takes 8 to 1500 frames, got \(count)")
@@ -44,11 +43,7 @@ public final class LipReader {
         guard crops.count >= count * MouthCrops.crop * MouthCrops.crop else {
             throw LipflowError.badInput("\(crops.count) bytes is fewer than \(count) crops of 96x96")
         }
-        var out = try models.encode(crops: crops, count: count)
-        if models.encoderUnits == .all && !out.ctcLogp.allSatisfy({ $0.isFinite }) {
-            try models.reloadEncoder(units: .cpuAndGPU)
-            out = try models.encode(crops: crops, count: count)
-        }
+        let out = try models.encode(crops: crops, count: count)
         guard out.vocab == tokens.count else {
             throw LipflowError.model("the encoder has \(out.vocab) outputs, tokens.txt \(tokens.count)")
         }

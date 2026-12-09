@@ -123,6 +123,7 @@ do {
 } catch {
     fail("cannot load the models from \(modelsDir.path): \(error)")
 }
+print("models ready (encoder compute units: \(lipReader.models.encoderUnits))")
 let tracker = FaceTracker()
 
 var visionErrors = 0, pythonErrors = 0, words = 0

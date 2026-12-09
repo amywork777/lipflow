@@ -1,6 +1,7 @@
 #if canImport(CoreML)
 import CoreML
 import Foundation
+import OSLog
 
 /// The three Core ML models of `native/export/export_coreml.py` (see DESIGN.md, "Model contract").
 public final class CoreMLModels {
@@ -14,18 +15,35 @@ public final class CoreMLModels {
     public let lm: MLModel
     public private(set) var encoderUnits: MLComputeUnits
 
-    /// Loads `<name>.mlmodelc` from `folder`, or compiles `<name>.mlpackage` (or `.mlmodel`) found
-    /// there. The encoder runs on `.all` (Neural Engine / GPU) by default, the decoder and the LM on
-    /// the CPU (tiny batches, many steps).
-    public init(folder: URL, encoderUnits: MLComputeUnits = .all) throws {
+    // The flexible-shape encoder can abort inside MPSGraph on GPU-enabled configurations.
+    // A Swift catch cannot recover from SIGABRT. Keep the ANE eligible without enabling Metal.
+    public static let defaultEncoderUnits: MLComputeUnits = .cpuAndNeuralEngine
+
+    private static let log = Logger(subsystem: "com.lipflow", category: "CoreML")
+
+    /// Loads compiled models (or compiles source models in place of bundled compiled models).
+    /// Decoder and LM use the CPU for their many small prediction steps.
+    public init(folder: URL, encoderUnits: MLComputeUnits = CoreMLModels.defaultEncoderUnits) throws {
         self.folder = folder
-        self.encoderUnits = encoderUnits
-        encoder = try CoreMLModels.load(CoreMLModels.encoderName, in: folder, units: encoderUnits)
-        decoder = try CoreMLModels.load(CoreMLModels.decoderName, in: folder, units: .cpuOnly)
-        lm = try CoreMLModels.load(CoreMLModels.lmName, in: folder, units: .cpuOnly)
+        let loaded = try Self.withCPUFallback(from: encoderUnits) { units in
+            (try Self.load(Self.encoderName, in: folder, units: units), units)
+        }
+        encoder = loaded.0
+        self.encoderUnits = loaded.1
+        decoder = try Self.load(Self.decoderName, in: folder, units: .cpuOnly)
+        lm = try Self.load(Self.lmName, in: folder, units: .cpuOnly)
     }
 
-    /// Reload the encoder on other compute units (the fp16 fallback: `.cpuAndGPU`).
+    static func withCPUFallback<T>(from units: MLComputeUnits, _ attempt: (MLComputeUnits) throws -> T) throws -> T {
+        do {
+            return try attempt(units)
+        } catch where units != .cpuOnly {
+            log.error("Encoder failed with compute units \(units.rawValue): \(error.localizedDescription, privacy: .public). Retrying on CPU.")
+            return try attempt(.cpuOnly)
+        }
+    }
+
+    /// Reload the encoder on different compute units.
     public func reloadEncoder(units: MLComputeUnits) throws {
         encoder = try CoreMLModels.load(CoreMLModels.encoderName, in: folder, units: units)
         encoderUnits = units
@@ -70,6 +88,14 @@ public final class CoreMLModels {
             Normalize.fill(crops, count: count, store: store)
         })
         let input = try MLDictionaryFeatureProvider(dictionary: ["frames": MLFeatureValue(multiArray: frames)])
+        return try Self.withCPUFallback(from: encoderUnits) { units in
+            if units != encoderUnits { try reloadEncoder(units: units) }
+            return try predictEncoder(input, count: count)
+        }
+    }
+
+    private func predictEncoder(_ input: MLFeatureProvider, count: Int) throws
+        -> (ctcLogp: [Float], vocab: Int, memKV: MLMultiArray) {
         let out = try encoder.prediction(from: input)
         guard let ctc = out.featureValue(for: "ctc_logp")?.multiArrayValue,
               let mem = out.featureValue(for: "mem_kv")?.multiArrayValue else {
@@ -79,7 +105,16 @@ public final class CoreMLModels {
         guard shape.count == 3, shape[1] == count else {
             throw LipflowError.model("ctc_logp has shape \(shape), expected (1, \(count), V)")
         }
-        return (MultiArray.floats(ctc), shape[2], try MultiArray.contiguousFloat32(mem))
+        let memoryShape = mem.shape.map { $0.intValue }
+        guard memoryShape == [12, 12, count, 64] else {
+            throw LipflowError.model("mem_kv has unexpected shape \(memoryShape)")
+        }
+        let logp = MultiArray.floats(ctc)
+        let memory = MultiArray.floats(mem)
+        guard logp.allSatisfy(\.isFinite), memory.allSatisfy(\.isFinite) else {
+            throw LipflowError.model("encoder produced non-finite outputs")
+        }
+        return (logp, shape[2], try MultiArray.float32(memory, shape: memoryShape))
     }
 }
 

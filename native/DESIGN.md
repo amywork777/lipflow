@@ -111,8 +111,9 @@ output).
 **Weights:** int8 (linear quantization). That is ~310 MB for all three, versus 1.2 GB fp32.
 
 **Compute units:**
-- Encoder: `.all` (Neural Engine / GPU); fall back to `.cpuAndGPU` if fp16 overflows (7
-  LayerNorms see deviations up to ~1.2k).
+- Encoder: `.cpuAndNeuralEngine`. The flexible-shape model can abort in Apple's MPSGraph
+  compiler with GPU-enabled compute units. Core ML may use the Neural Engine where supported.
+  A load or prediction error, including non-finite encoder output, retries with `.cpuOnly`.
 - Decoder and LM: `.cpuOnly` (tiny batches, many steps).
 
 ## Beam search (ESPnet `BatchBeamSearch` as configured in `lipflow/vsr.py`)
