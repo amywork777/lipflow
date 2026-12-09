@@ -183,11 +183,11 @@ final class AppController: ObservableObject {
 
     private func stopDictation() {
         handsFree = false
-        guard camera.recording != nil else { return }
+        guard let recording = camera.recording else { return }
         let token = clock.bump()
         pendingStop = token
         isListening = false
-        hud.show(.reading, "Reading your lips", hud.text == HUDMetrics.startingCamera ? "" : hud.text)
+        hud.show(.reading, "Reading your lips", recording.frameCount > 0 ? hud.text : "")
         if tryIt != nil { tryIt = .reading(hud.text) }
         // Keep filming a moment: the last word needs the frames after it.
         onMain(after: ClipCheck.tailSeconds) { [weak self] in self?.finishStop(token) }
@@ -223,19 +223,31 @@ final class AppController: ObservableObject {
     /// preview at a time; stale ones are dropped by the session clock.
     private func startPreviews(session: Int, recording: Recording) {
         previewTimer?.invalidate()
-        let began = Date()
+        var startup = CameraStartup(now: ProcessInfo.processInfo.systemUptime)
         previewTimer = repeatingTimer(every: ClipCheck.previewEvery) { [weak self] timer in
             guard let self, self.clock.current == session else {
                 timer.invalidate()
                 return
             }
             let frames = recording.frameCount
-            if frames == 0, self.camera.error != nil || Date().timeIntervalSince(began) > 4 {
-                let message = self.camera.error ?? "The camera isn't sending frames"
-                Log.camera.error("camera problem: \(message, privacy: .public)")
-                self.hud.show(.error, "Camera problem", String(message.prefix(90)), hideAfter: 5)
-                timer.invalidate()
+            switch startup.check(frames: frames, error: self.camera.error,
+                                 now: ProcessInfo.processInfo.systemUptime) {
+            case .wait:
                 return
+            case .restart:
+                self.camera.restartIfStalled(recording)
+                self.hud.setText(HUDMetrics.restartingCamera)
+                return
+            case .failed(let message):
+                timer.invalidate()
+                self.ptt.reset()
+                self.cancelDictation(silent: true)
+                Log.camera.error("camera problem: \(message, privacy: .public)")
+                self.hud.show(.error, "Camera problem", message, hideAfter: 5)
+                if self.tryIt != nil { self.tryIt = .problem("Camera problem", message) }
+                return
+            case .ready:
+                break
             }
             guard Prefs.showLiveWords || self.tryIt != nil, !self.previewBusy,
                   frames >= ClipCheck.previewMinFrames else { return }
@@ -357,7 +369,7 @@ final class AppController: ObservableObject {
 
 extension AppController: CameraDelegate {
     func camera(_ camera: Camera, didProduce frame: MouthFrame) {
-        if hud.text == HUDMetrics.startingCamera { hud.setText("") }
+        if hud.text == HUDMetrics.startingCamera || hud.text == HUDMetrics.restartingCamera { hud.setText("") }
         hud.setFrame(frame)
     }
 

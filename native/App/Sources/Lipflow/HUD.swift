@@ -34,6 +34,7 @@ enum HUDMetrics {
     static let mouth = CGSize(width: 224, height: 140)
     static let panel = CGSize(width: 460, height: 250)
     static let bars = 16
+    static let restartingCamera = "Restarting camera…"
     static let startingCamera = "Starting camera…"
 }
 

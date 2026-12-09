@@ -55,7 +55,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
 
     private struct State {
         var recording: Recording?
-        var running = false
+        var output: ObjectIdentifier?
         var ready = false
         var error: String?
         var lastUsed = Date()
@@ -80,50 +80,61 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
         let recording = Recording()
         state.mutate { s in
             s.recording = recording
+            s.error = nil
             s.lastUsed = Date()
         }
-        ensureOpen()
+        sessionQueue.async {
+            guard self.state.get().recording === recording, self.session == nil else { return }
+            self.openSession()
+        }
         return recording
     }
 
     func stopRecording() -> Recording? {
-        state.mutate { s -> Recording? in
+        let recording = state.mutate { s -> Recording? in
             let recording = s.recording
             s.recording = nil
             s.lastUsed = Date()
             return recording
         }
+        if let recording, recording.frameCount == 0 { close() }
+        return recording
     }
 
     // MARK: lifecycle
 
-    func ensureOpen() {
-        let shouldOpen = state.mutate { s -> Bool in
-            s.lastUsed = Date()
-            if s.running { return false }
-            s.running = true
-            s.ready = false
-            s.error = nil
-            return true
-        }
-        if shouldOpen {
-            sessionQueue.async { self.openSession() }
+    func restartIfStalled(_ recording: Recording) {
+        sessionQueue.async {
+            let retire = self.state.mutate { state in
+                guard state.recording === recording, recording.frameCount == 0 else { return false }
+                state.output = nil
+                state.ready = false
+                return true
+            }
+            guard retire else { return }
+            self.closeSession()
+            guard self.state.get().recording === recording else { return }
+            self.openSession()
         }
     }
 
     func close() {
-        let wasRunning = state.mutate { s -> Bool in
-            let running = s.running
-            s.running = false
-            s.ready = false
-            return running
+        sessionQueue.async { self.closeSession() }
+    }
+
+    private func closeSession() {
+        state.mutate {
+            $0.output = nil
+            $0.ready = false
+            $0.error = nil
         }
-        guard wasRunning else { return }
-        sessionQueue.async {
-            self.session?.stopRunning()
-            self.session = nil
-            Log.camera.info("camera closed")
+        guard let session else { return }
+        for case let output as AVCaptureVideoDataOutput in session.outputs {
+            output.setSampleBufferDelegate(nil, queue: nil)
         }
+        session.stopRunning()
+        self.session = nil
+        Log.camera.info("camera closed")
     }
 
     /// A different camera was picked in Settings: takes effect on the next recording.
@@ -161,7 +172,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
     // MARK: session (session queue)
 
     private func openSession() {
-        guard state.get().running else { return }  // closed again before we got here
+        state.mutate { $0.error = nil }
         guard let device = Camera.pick(Prefs.cameraID) else {
             fail("No camera found")
             return
@@ -200,8 +211,9 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
                 self.warmFrames = 0
                 self.lastThumbnailTime = -Double.infinity
             }
-            session.startRunning()
+            state.mutate { $0.output = ObjectIdentifier(output) }
             self.session = session
+            session.startRunning()
             Log.camera.info("camera open: \(device.localizedName, privacy: .public)")
         } catch {
             fail("Couldn't open the camera. Allow Lipflow in System Settings → Privacy & Security → Camera")
@@ -212,7 +224,6 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
     private func fail(_ message: String) {
         Log.camera.error("\(message, privacy: .public)")
         state.mutate { s in
-            s.running = false
             s.error = message
         }
     }
@@ -237,23 +248,34 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
+        let outputID = ObjectIdentifier(output)
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let current = state.get()
+        guard current.output == outputID else { return }
         warmFrames += 1
         if warmFrames == Camera.warmupFrames {
-            state.mutate { $0.ready = true }
+            state.mutate {
+                if $0.output == outputID { $0.ready = true }
+            }
         }
-        let current = state.get()
-        guard current.running else { return }
         guard let recording = current.recording else {
-            if Date().timeIntervalSince(current.lastUsed) > Camera.idleClose { close() }
+            if Date().timeIntervalSince(current.lastUsed) > Camera.idleClose {
+                sessionQueue.async {
+                    let latest = self.state.get()
+                    guard latest.output == outputID, latest.recording == nil,
+                          Date().timeIntervalSince(latest.lastUsed) > Camera.idleClose else { return }
+                    self.closeSession()
+                }
+            }
             return
         }
         guard warmFrames >= Camera.warmupFrames else { return }
         let time = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
-        process(pixelBuffer, time: time, into: recording)
+        process(pixelBuffer, time: time, into: recording, outputID: outputID)
     }
 
-    private func process(_ pixelBuffer: CVPixelBuffer, time: Double, into recording: Recording) {
+    private func process(_ pixelBuffer: CVPixelBuffer, time: Double, into recording: Recording,
+                         outputID: ObjectIdentifier) {
         if tracker == nil { tracker = FaceTracker() }
         let face = tracker?.detect(pixelBuffer)
 
@@ -261,13 +283,19 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
         // 720p detail without ~1 GB a minute of full frames. Gray as OpenCV's BGR2GRAY, bit-exact.
         if let face { recording.faceBox = face.faceBox }
         guard let gray = GrayFrame(pixelBuffer: pixelBuffer, box: recording.faceBox) else { return }
-        recording.clip.append(time: time, frame: gray, anchors: face?.anchors, mouthOpen: face?.mouthOpen ?? 0)
+        let appended = state.mutate { current in
+            guard current.output == outputID, current.recording === recording else { return false }
+            recording.clip.append(time: time, frame: gray, anchors: face?.anchors, mouthOpen: face?.mouthOpen ?? 0)
+            return true
+        }
+        guard appended else { return }
 
         if recording.duration > ClipCheck.maxSeconds, !recording.tooLongReported {
             recording.tooLongReported = true
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 MainActor.assumeIsolated {
+                    guard self.recording === recording else { return }
                     self.delegate?.cameraRecordingTooLong(self)
                 }
             }
@@ -281,10 +309,11 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
         uiBusy.set(true)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            defer { self.uiBusy.set(false) }
             MainActor.assumeIsolated {
+                guard self.recording === recording else { return }
                 self.delegate?.camera(self, didProduce: frame)
             }
-            self.uiBusy.set(false)
         }
     }
 
