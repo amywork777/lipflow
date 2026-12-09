@@ -26,10 +26,8 @@ GAP_SECONDS = 0.15  # blinks, tracking hiccups
 # corner_drop measured on one face: ~0.01 at rest, ~0.06 frowning, while
 # browDown and mouthFrown stayed at 0.
 FROWN_DROP = 0.035
-# Speech is where mouth_open varies this much over SPEECH_WINDOW, the same bar clip_problem uses.
 SPEECH_STD = 0.012
 SPEECH_WINDOW = 0.3
-# A face that ends this close to the end of the speech goes at the end of the text.
 END_SLACK = 0.85
 
 
@@ -58,7 +56,6 @@ def label(b: "np.ndarray | None", drop: "float | None" = None) -> "str | None":
 
 
 def held_faces(ts: list[float], blend: list, drop: "list | None" = None) -> list[Face]:
-    """Faces held at least HOLD_SECONDS, in order, bridging gaps up to GAP_SECONDS."""
     drop = drop or [None] * len(ts)
     held, cur, start, last = [], None, 0.0, 0.0
 
@@ -87,7 +84,6 @@ def held_faces(ts: list[float], blend: list, drop: "list | None" = None) -> list
 
 
 def speech_span(ts: list[float], mouth_open: list[float]) -> "tuple[float, float] | None":
-    """First and last moment the lips were moving."""
     m = np.asarray(mouth_open, dtype=np.float32)
     t = np.asarray(ts, dtype=np.float64)
     if len(m) < 2:
@@ -98,19 +94,17 @@ def speech_span(ts: list[float], mouth_open: list[float]) -> "tuple[float, float
 
 
 def place(faces: list[Face], span: "tuple[float, float] | None") -> list[tuple[str, "float | None"]]:
-    """Each face as (emoji, fraction of the speech said by then), or None for the end of the text."""
     out = []
     for f in faces:
         at = None
         if span and span[1] > span[0]:
             frac = (f.end - span[0]) / (span[1] - span[0])
-            at = frac if 0 < frac < END_SLACK else None  # a face before or after speaking ends the text
+            at = frac if 0 < frac < END_SLACK else None
         out.append((f.emoji, at))
     return out
 
 
 def add_emoji(text: str, faces: list[tuple[str, "float | None"]]) -> str:
-    """Put each emoji after the word that was being said when the face ended."""
     if not faces:
         return text
     words = list(re.finditer(r"\S+", text))

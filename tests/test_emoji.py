@@ -60,7 +60,6 @@ def test_held_faces_need_a_hold():
     drop = [-0.03] * 25 + [0.06] * 20
     assert emojis(held_faces(ts, blend, drop)) == ["🙁"]
     assert emojis(held_faces(*clip((0.6, SMILE), (0.6, GRIN)))) == ["😄"]
-    # two separate smiles stay two, so each can go where it happened
     assert emojis(held_faces(*clip((0.6, SMILE), (1.0, TALK), (0.6, SMILE)))) == ["😊", "😊"]
 
 
@@ -87,8 +86,8 @@ def test_place():
     [(e, at)] = place(faces, (0.0, 3.6))
     assert e == "😊" and 0.4 < at < 0.5
     assert place(faces, None) == [("😊", None)]
-    assert place(faces, (2.0, 3.6)) == [("😊", None)]  # before speaking
-    assert place(faces, (0.0, 1.6)) == [("😊", None)]  # at the very end
+    assert place(faces, (2.0, 3.6)) == [("😊", None)]
+    assert place(faces, (0.0, 1.6)) == [("😊", None)]
 
 
 def test_add_emoji_at_the_end():
