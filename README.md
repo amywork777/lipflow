@@ -217,7 +217,7 @@ the LLM is told about them.
 | Double-tap **Right Option** … tap again | hands-free (up to 60 s) |
 | **Esc** while listening | cancel |
 | Lipflow menu → Copy last dictation / Open history | get text back |
-| Hold a smile or a frown for about half a second while the key is down | end the text with 😊 / 😄 / 🙁 (a face alone types just the emoji) |
+| Hold a smile or a frown for about half a second while the key is down | add 😊 / 😄 / 🙁 after the words you said then (a face alone types just the emoji) |
 
 Emoji from your face use MediaPipe's expression scores from the same face tracking, no extra
 model. Turn them off in Settings (Mac) or the tray menu (Windows, Linux).

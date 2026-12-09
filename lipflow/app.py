@@ -542,7 +542,7 @@ class Lipflow(NSObject):
 
     @objc.python_method
     def _type_emoji(self, faces: list[str]):
-        text = "".join(faces)
+        text = "".join(e for e, _ in faces)
         print(f"[lipflow] face only → typed: {text!r}")
         out = " " + text if self.last_paste_at and time.time() - self.last_paste_at < JOIN_WINDOW else text
         self.last_output, self.last_paste_at = text, time.time()
