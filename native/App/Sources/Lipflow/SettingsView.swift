@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(PrefKey.cleanup) private var cleanupRaw = CleanupChoice.automatic.rawValue
     @AppStorage(PrefKey.showLiveWords) private var showLiveWords = true
     @AppStorage(PrefKey.saveClips) private var saveClips = false
+    @AppStorage(PrefKey.shareUsage) private var shareUsage = true
     @State private var launchAtLogin = false
     @State private var cameras: [CameraInfo] = []
     @State private var keyField = ""
@@ -86,10 +87,23 @@ struct SettingsView: View {
                     Button("Run setup again") { controller.resetOnboarding() }
                 }
             }
+            if UsageReporter.available {
+                Section {
+                    Toggle("Share usage data", isOn: $shareUsage)
+                } footer: {
+                    Text(UsageNotice.long)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: Self.size.width, height: Self.size.height)
+        .onChange(of: shareUsage) {
+            if !shareUsage { UsageReporter.shared.turnedOff() }
+        }
         .onAppear {
+            if UsageReporter.available { Prefs.usageNoticeShown = true }
             cameras = Camera.list()
             launchAtLogin = LaunchAtLogin.isEnabled
             hasClaudeKey = ClaudeKey.isSet

@@ -78,6 +78,7 @@ final class AppController: ObservableObject {
         installHotkey()
 
         loadModel()
+        UsageReporter.shared.launched()
         if !Prefs.onboarded {
             showOnboarding(at: .welcome)
         } else if !Permissions.allGranted {
@@ -89,6 +90,18 @@ final class AppController: ObservableObject {
 
     func shutdown() {
         camera.close()
+        UsageReporter.shared.flushBeforeQuit()
+    }
+
+    /// How the dictation in progress was started, for usage counts ("hold" or "handsfree").
+    private var trigger = "hold"
+
+    /// Counts a dictation event unless it is the setup's practice run.
+    private func count(_ event: String, _ properties: [String: Usage.Value] = [:], practice: Bool? = nil) {
+        guard !(practice ?? (tryIt != nil)) else { return }
+        var props = properties
+        props["trigger"] = .word(trigger)
+        UsageReporter.shared.record(event, props)
     }
 
     /// The tap can only be created once Input Monitoring is allowed. Don't trigger the system
@@ -131,6 +144,7 @@ final class AppController: ObservableObject {
                                   hideAfter: 2.5)
                 }
             case .failure(let error):
+                UsageReporter.shared.record("app.error", ["where": .word("models"), "code": .word("load_failed")])
                 self.modelState = .failed(describe(error))
                 self.hud.show(.error, "Couldn't load the model", String(describe(error).prefix(90)),
                               hideAfter: 6)
@@ -158,6 +172,7 @@ final class AppController: ObservableObject {
             // the second tap of a double-tap: keep the recording going
             handsFree = true
             hud.show(.listening, "Hands-free · tap to finish", hud.text)
+            trigger = "handsfree"
             return
         }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -173,6 +188,8 @@ final class AppController: ObservableObject {
         }
         let session = clock.bump()
         handsFree = requestedHandsFree
+        trigger = requestedHandsFree ? "handsfree" : "hold"
+        count("dictation.started")
         let recording = camera.startRecording()
         isListening = true
         hud.show(.listening, requestedHandsFree ? "Hands-free · tap to finish" : "Listening",
@@ -203,12 +220,18 @@ final class AppController: ObservableObject {
                          { [weak self] outcome in self?.finished(outcome, practice: practice) })
     }
 
-    private func cancelDictation(silent: Bool) {
+    private func cancelDictation(silent: Bool, countAs reason: String? = nil) {
         pendingStop = nil
         isListening = false
         clock.bump()
         handsFree = false
-        _ = camera.stopRecording()
+        if camera.stopRecording() != nil {
+            if let reason {
+                count("dictation.failed", ["reason": .word(reason)])
+            } else {
+                count("dictation.cancelled")
+            }
+        }
         if silent {
             hud.hide()
         } else {
@@ -241,8 +264,9 @@ final class AppController: ObservableObject {
             case .failed(let message):
                 timer.invalidate()
                 self.ptt.reset()
-                self.cancelDictation(silent: true)
+                self.cancelDictation(silent: true, countAs: "camera")
                 Log.camera.error("camera problem: \(message, privacy: .public)")
+                UsageReporter.shared.record("app.error", ["where": .word("camera"), "code": .word("no_frames")])
                 self.hud.show(.error, "Camera problem", message, hideAfter: 5)
                 if self.tryIt != nil { self.tryIt = .problem("Camera problem", message) }
                 return
@@ -267,6 +291,7 @@ final class AppController: ObservableObject {
     private func finished(_ outcome: DictationOutcome, practice: Bool) {
         switch outcome {
         case .problem(let title, let advice):
+            count("dictation.failed", ["reason": .word(Usage.reason(forProblem: title))], practice: practice)
             hud.show(.error, title, advice, hideAfter: 2.2)
             if tryIt != nil { tryIt = .problem(title, advice) }
         case .success(let result):
@@ -281,6 +306,14 @@ final class AppController: ObservableObject {
             }
             lastOutput = result.text
             lastPasteAt = Date()
+            count("dictation.completed", [
+                "durationMs": .int(Int(result.duration * 1000)),
+                "latencyMs": .int(Int(result.latency * 1000)),
+                "frames": .int(result.frames),
+                "words": .int(Usage.wordCount(result.text)),
+                "cleanup": .word(Usage.cleanupKind(result.cleanup)),
+                "output": .word(Paster.canPaste ? "pasted" : "copied"),
+            ], practice: false)
             if Paster.canPaste {
                 Paster.paste(output)
                 hud.show(.done, "Pasted", result.text, hideAfter: 2.4)

@@ -20,6 +20,8 @@
 #   NOTARY_KEY_ID, NOTARY_ISSUER_ID, NOTARY_KEY_PATH
 #                      App Store Connect API key (.p8 path): notarize and staple the DMG (CI).
 #   DIST_DIR           output folder (default: <repo>/dist)
+#   LIPFLOW_USAGE_URL  Lipflow's usage receiver (infra/usage), e.g. https://lipflow-usage.vercel.app.
+#                      Unset: the app sends no usage counts at all.
 #
 # Output: dist/Lipflow.app and dist/Lipflow.dmg (the DMG is always made).
 set -euo pipefail
@@ -89,6 +91,13 @@ cp "$RES_SRC/Info.plist" "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 "$PLIST_BUDDY" -c "Set :CFBundleShortVersionString $SHORT_VERSION" "$APP/Contents/Info.plist"
 "$PLIST_BUDDY" -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
+if [[ -n "${LIPFLOW_USAGE_URL:-}" ]]; then
+  [[ "$LIPFLOW_USAGE_URL" == https://* ]] || die "LIPFLOW_USAGE_URL must be an https:// address"
+  "$PLIST_BUDDY" -c "Add :LipflowUsageURL string $LIPFLOW_USAGE_URL" "$APP/Contents/Info.plist"
+  echo "Usage counts go to $LIPFLOW_USAGE_URL"
+else
+  echo "No LIPFLOW_USAGE_URL: this build sends no usage counts"
+fi
 # SwiftPM resource bundles, if a dependency ships any.
 # VERIFY: Bundle.module finds them under Contents/Resources (LipflowKit loads its models from the app).
 for bundle in "$BIN_DIR"/*.bundle; do

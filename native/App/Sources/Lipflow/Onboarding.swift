@@ -352,6 +352,7 @@ private struct DonePage: View {
     @ObservedObject var model: OnboardingModel
     @ObservedObject var controller: AppController
     @AppStorage(PrefKey.ptt) private var keyRaw = PTTKey.rightOption.rawValue
+    @AppStorage(PrefKey.shareUsage) private var shareUsage = true
 
     var body: some View {
         VStack(spacing: 22) {
@@ -365,10 +366,20 @@ private struct DonePage: View {
                     }
                 }
                 Toggle("Open Lipflow when you log in", isOn: $model.launchAtLogin)
+                if UsageReporter.available {
+                    Toggle(isOn: $shareUsage) {
+                        Text("Share anonymous usage counts")
+                        Text(UsageNotice.short)
+                    }
+                }
             }
             .formStyle(.grouped)
             .scrollDisabled(true)
-            .frame(height: 130)
+            .frame(height: UsageReporter.available ? 196 : 130)
+            .onAppear { Prefs.usageNoticeShown = true }
+            .onChange(of: shareUsage) {
+                if !shareUsage { UsageReporter.shared.turnedOff() }
+            }
             Spacer()
             PrimaryButton("Start using Lipflow") {
                 controller.finishOnboarding(launchAtLogin: model.launchAtLogin)

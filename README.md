@@ -26,6 +26,30 @@ later on Apple Silicon.
 The native app doesn't have face training, whisper mode or Wispr import yet; the Python app
 below does. Building it yourself: see [native/App/README.md](native/App/README.md).
 
+### Usage data
+
+The Mac app counts how it gets used, anonymously, so we can see what works. It never sends the
+words you dictate, camera frames or mouth crops, file names or window titles. Nothing is sent
+before setup's last page has told you, and **Share anonymous usage counts** there or
+**Settings → Share usage data** turns it off and deletes what was sent. `DO_NOT_TRACK=1` turns it
+off for the whole Mac, and a CI run (`CI` set) sends nothing. A build sends nothing unless it was
+made with the receiver's address, so a copy you build yourself sends nothing. The Python app sends
+no usage data.
+
+Counts go under a random install id to Lipflow's own receiver, [`infra/usage`](infra/usage/README.md),
+which refuses anything outside this list. This is every event the app can send
+([`Usage.swift`](native/App/Sources/LipflowAppCore/Usage.swift)):
+
+- `app.launched`, and `app.updated` with the old and new version
+- `dictation.started`, `dictation.cancelled`: held or hands-free
+- `dictation.completed`: held or hands-free, how long, how many frames and words (a count), how
+  long reading took, which cleanup ran (Apple, Claude or the offline rules), pasted or copied
+- `dictation.failed`: why, as one word (too short, no face, no lip movement, nothing read, camera)
+- `app.error`: where (the models or the camera) and one word for what
+
+With each batch go the app's version, the chip type and a random id per event. The receiver adds
+the country the request came from and keeps no address.
+
 ## Setup (Python app)
 
 Needs a Mac on macOS 13 or later (macOS 26 for the Liquid Glass look), and about 2 GB of disk.
