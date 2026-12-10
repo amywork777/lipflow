@@ -13,7 +13,20 @@ Everything runs locally on your Mac, Windows PC, or Linux. An optional LLM pass 
                      live preview: greedy CTC every 0.45 s while you talk
 ```
 
-## Setup
+## Mac app (download)
+
+The easiest way on a Mac: a native app with no Python and no setup script. Needs macOS 14 or
+later on Apple Silicon.
+
+1. Download `Lipflow.dmg` from the [Releases](https://github.com/amywork777/lipflow/releases) page.
+2. Open it and drag Lipflow to Applications.
+3. Open Lipflow and allow Camera, Input Monitoring and Accessibility when it asks.
+4. Hold Right Option, mouth your words, let go.
+
+The native app doesn't have face training, whisper mode or Wispr import yet; the Python app
+below does. Building it yourself: see [native/App/README.md](native/App/README.md).
+
+## Setup (Python app)
 
 Needs a Mac on macOS 13 or later (macOS 26 for the Liquid Glass look), and about 2 GB of disk.
 Intel Macs work too, with [a few differences](#intel-macs).

@@ -15,8 +15,10 @@
 #   LIPFLOW_BUILD      build number; default the number of commits
 #   DEVELOPER_ID_APP   codesign identity, e.g. "Developer ID Application: Name (TEAMID)".
 #                      Unset: ad-hoc signature (runs on this Mac; Gatekeeper blocks it elsewhere).
+#   NOTARY_PROFILE     notarytool keychain profile (made once with `xcrun notarytool
+#                      store-credentials`): notarize and staple the DMG. Used on a Mac.
 #   NOTARY_KEY_ID, NOTARY_ISSUER_ID, NOTARY_KEY_PATH
-#                      App Store Connect API key (.p8 path): notarize and staple the DMG.
+#                      App Store Connect API key (.p8 path): notarize and staple the DMG (CI).
 #   DIST_DIR           output folder (default: <repo>/dist)
 #
 # Output: dist/Lipflow.app and dist/Lipflow.dmg (the DMG is always made).
@@ -168,10 +170,15 @@ if [[ -n "${DEVELOPER_ID_APP:-}" ]]; then
 fi
 
 # -- notarize -----------------------------------------------------------------------------------
-if [[ -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" && -n "${NOTARY_KEY_PATH:-}" ]]; then
-  [[ -n "${DEVELOPER_ID_APP:-}" ]] || die "notarizing needs a Developer ID signature: set DEVELOPER_ID_APP"
+NOTARY_AUTH=()
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+  NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE")
+elif [[ -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" && -n "${NOTARY_KEY_PATH:-}" ]]; then
   [[ -f "$NOTARY_KEY_PATH" ]] || die "NOTARY_KEY_PATH is not a file: $NOTARY_KEY_PATH"
   NOTARY_AUTH=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+fi
+if [[ ${#NOTARY_AUTH[@]} -gt 0 ]]; then
+  [[ -n "${DEVELOPER_ID_APP:-}" ]] || die "notarizing needs a Developer ID signature: set DEVELOPER_ID_APP"
   step "Notarizing (usually a few minutes)"
   RESULT="$WORK/notary.json"
   xcrun notarytool submit "$DMG" "${NOTARY_AUTH[@]}" --wait --output-format json >"$RESULT" || true
@@ -190,7 +197,7 @@ if [[ -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" && -n "${NOTARY_KEY_
   xcrun stapler validate "$DMG"
 else
   echo
-  echo "(not notarized: set NOTARY_KEY_ID, NOTARY_ISSUER_ID and NOTARY_KEY_PATH to notarize)"
+  echo "(not notarized: set NOTARY_PROFILE, or NOTARY_KEY_ID + NOTARY_ISSUER_ID + NOTARY_KEY_PATH, to notarize)"
 fi
 
 step "Done"
