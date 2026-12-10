@@ -60,13 +60,52 @@ func waitFor<T: Sendable>(timeout: Double, _ operation: @escaping @Sendable () a
     return result.get()
 }
 
-/// Colours. The brand pink is for the lips and a few small marks (the page icons, the live
-/// meter), never for controls: buttons and switches use the system accent, as in any Mac app.
-/// Status colours are the system ones, so they adapt to light and dark mode.
+/// Colours. Lipflow pink is the app's tint: the main buttons, switches and links, the page icons
+/// and the live meter. Each shade is picked for contrast (WCAG): white button text on the fill is
+/// 4.7:1 (light) and 4.5:1 (dark), pink text on the window 4.7:1 (light) and 5.6:1 (dark), and
+/// the button against the window at least 3:1. Status colours are the system ones.
 enum Palette {
-    static let accent = Color(red: 0.93, green: 0.27, blue: 0.42)  // lip pink
+    static let accent = dynamic(light: (0.78, 0.13, 0.32), dark: (1.00, 0.47, 0.60))
+    static let buttonFill = dynamic(light: (0.84, 0.19, 0.36), dark: (0.85, 0.21, 0.38))
+    static let buttonPressed = dynamic(light: (0.74, 0.14, 0.31), dark: (0.76, 0.16, 0.33))
     static let green = Color.green
     static let amber = Color.orange
+
+    private static func dynamic(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let c = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
+    }
+}
+
+/// Flat buttons for setup: a plain fill with no gloss or gradient, the main one in Lipflow pink
+/// with white text, the other in a neutral fill. 32 pt tall, like a large system button.
+struct FlatButtonStyle: ButtonStyle {
+    var prominent = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return configuration.label
+            .font(.body.weight(.medium))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, Space.s)
+            .frame(minHeight: 32)
+            .background(fill(pressed: configuration.isPressed), in: shape)
+            .contentShape(shape)
+    }
+
+    private var foreground: AnyShapeStyle {
+        if !isEnabled { return AnyShapeStyle(.tertiary) }
+        return prominent ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary)
+    }
+
+    private func fill(pressed: Bool) -> AnyShapeStyle {
+        if !isEnabled { return AnyShapeStyle(.quinary) }
+        if prominent { return AnyShapeStyle(pressed ? Palette.buttonPressed : Palette.buttonFill) }
+        return AnyShapeStyle(Color.primary.opacity(pressed ? 0.14 : 0.08))
+    }
 }
 
 /// The spacing system: an 8 pt grid (4 pt for the tightest pairs).

@@ -120,6 +120,7 @@ struct OnboardingView: View {
         }
         .padding(.bottom, Space.m)
         .frame(width: Self.size.width, height: Self.size.height)
+        .tint(Palette.accent)
     }
 }
 
@@ -134,7 +135,8 @@ private struct Footer: View {
                 HStack(spacing: Space.s) { buttons }
                     .frame(height: 32)
                 secondary
-                    .buttonStyle(.link)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Palette.accent)
                     .font(.callout)
                     .frame(height: 16)
             }
@@ -223,8 +225,7 @@ private struct PrimaryButton: View {
         Button(action: action) {
             Text(title).frame(minWidth: 128)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
+        .buttonStyle(FlatButtonStyle())
         .keyboardShortcut(.defaultAction)
     }
 }
@@ -242,7 +243,7 @@ private struct SecondaryButton: View {
         Button(action: action) {
             Text(title).frame(minWidth: 80)
         }
-        .controlSize(.large)
+        .buttonStyle(FlatButtonStyle(prominent: false))
     }
 }
 
@@ -374,7 +375,8 @@ private struct TryItPage: View {
                         Label("Lipflow can't hear the key yet.", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(Palette.amber)
                         Button("Restart Lipflow") { Relaunch.now() }
-                            .buttonStyle(.link)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Palette.accent)
                     }
                     .font(.callout)
                 }

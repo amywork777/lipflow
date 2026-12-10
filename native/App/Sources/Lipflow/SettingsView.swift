@@ -104,6 +104,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .toggleStyle(.switch)
+        .tint(Palette.accent)
         .frame(width: Self.size.width, height: Self.size.height)
         .onChange(of: shareUsage) {
             if !shareUsage { UsageReporter.shared.turnedOff() }
