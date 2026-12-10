@@ -541,7 +541,7 @@ class Lipflow(NSObject):
         ui(self.hud.show, "done", "Pasted" if self.opts.paste else "Copied", text, 2.4)
 
     @objc.python_method
-    def _type_emoji(self, faces: list[str]):
+    def _type_emoji(self, faces: "list[tuple[str, float | None]]"):
         text = "".join(e for e, _ in faces)
         print(f"[lipflow] face only → typed: {text!r}")
         out = " " + text if self.last_paste_at and time.time() - self.last_paste_at < JOIN_WINDOW else text
