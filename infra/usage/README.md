@@ -57,6 +57,13 @@ the mode. The receiver adds the country.
 Never sent: the text you dictate, camera frames or images, file names, window titles, or your IP
 address (the receiver does not keep it).
 
+## Where it runs
+
+https://lipflow-usage.vercel.app: the Vercel project `lipflow-usage` on Amy's personal Vercel,
+over its own Supabase project `lipflow-usage`. Release builds (`native/scripts/release-mac.sh`)
+send to it; the numbers page is its root, behind `NUMBERS_PASSWORD`. Redeploy with
+`vercel deploy --prod` from here.
+
 ## Set it up
 
 1. Create a Supabase project (suggested name `lipflow-usage`) and run [`schema.sql`](schema.sql)

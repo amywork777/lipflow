@@ -18,6 +18,7 @@
 # Environment (all optional):
 #   LIPFLOW_TEAM_ID    Apple team id (default JUBFND4JUY)
 #   NOTARY_PROFILE     notarytool keychain profile (default lipflow-notary)
+#   LIPFLOW_USAGE_URL  usage receiver (default https://lipflow-usage.vercel.app; empty: none)
 #   LIPFLOW_VERSION, LIPFLOW_BUILD, DIST_DIR   passed to build-app.sh
 set -euo pipefail
 
@@ -30,6 +31,8 @@ REPO="$(cd "$SCRIPT_DIR/../.." && pwd)"
 DIST="${DIST_DIR:-$REPO/dist}"
 TEAM="${LIPFLOW_TEAM_ID:-JUBFND4JUY}"
 export NOTARY_PROFILE="${NOTARY_PROFILE:-lipflow-notary}"
+# Release builds send usage counts to Lipflow's receiver (infra/usage); set it empty to send none.
+export LIPFLOW_USAGE_URL="${LIPFLOW_USAGE_URL-https://lipflow-usage.vercel.app}"
 
 # -- preflight ----------------------------------------------------------------------------------
 step "Checking the signing identity and notary credentials"
@@ -80,6 +83,7 @@ VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIS
 BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")"
 [[ "$VERSION" != "0.0.0" ]] || die "version is 0.0.0: tag the commit or set LIPFLOW_VERSION"
 echo "  version $VERSION ($BUILD)"
+echo "  usage counts go to: $(/usr/libexec/PlistBuddy -c "Print :LipflowUsageURL" "$PLIST" 2>/dev/null || echo "nowhere")"
 for name in LipflowEncoder LipflowDecoder LipflowLM; do
   [[ -d "$APP/Contents/Resources/Models/$name.mlmodelc" ]] || die "$name.mlmodelc missing from the app"
 done
