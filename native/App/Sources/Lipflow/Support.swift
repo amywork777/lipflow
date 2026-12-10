@@ -60,10 +60,24 @@ func waitFor<T: Sendable>(timeout: Double, _ operation: @escaping @Sendable () a
     return result.get()
 }
 
+/// Colours. The brand pink is for the lips and a few small marks (the page icons, the live
+/// meter), never for controls: buttons and switches use the system accent, as in any Mac app.
+/// Status colours are the system ones, so they adapt to light and dark mode.
 enum Palette {
-    static let accent = Color(red: 1.0, green: 0.33, blue: 0.45)  // lip pink
-    static let green = Color(red: 0.30, green: 0.85, blue: 0.55)
-    static let amber = Color(red: 1.0, green: 0.72, blue: 0.25)
+    static let accent = Color(red: 0.93, green: 0.27, blue: 0.42)  // lip pink
+    static let green = Color.green
+    static let amber = Color.orange
+}
+
+/// The spacing system: an 8 pt grid (4 pt for the tightest pairs).
+enum Space {
+    static let xxs: CGFloat = 4
+    static let xs: CGFloat = 8
+    static let s: CGFloat = 16
+    static let m: CGFloat = 24
+    static let l: CGFloat = 32
+    static let xl: CGFloat = 40
+    static let xxl: CGFloat = 48
 }
 
 /// A regular window hosting a SwiftUI view (onboarding, settings). A menu-bar app has no main
@@ -73,16 +87,21 @@ final class AppWindow: NSObject, NSWindowDelegate {
     let window: NSWindow
     var onClose: (() -> Void)?
 
-    init<Content: View>(title: String, size: NSSize, content: Content) {
+    /// `showsTitle`: a regular title bar (Settings). Without it the content runs under a transparent
+    /// title bar (setup).
+    init<Content: View>(title: String, size: NSSize, showsTitle: Bool = false, content: Content) {
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                          styleMask: [.titled, .closable, .fullSizeContentView],
+                          styleMask: showsTitle ? [.titled, .closable, .miniaturizable]
+                              : [.titled, .closable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         super.init()
         window.contentViewController = NSHostingController(rootView: content)
         window.title = title
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isMovableByWindowBackground = true
+        if !showsTitle {
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.isMovableByWindowBackground = true
+        }
         window.isReleasedWhenClosed = false
         window.setContentSize(size)
         window.delegate = self

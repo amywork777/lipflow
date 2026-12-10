@@ -169,11 +169,52 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 # -- DMG ----------------------------------------------------------------------------------------
 step "Creating $DMG"
 STAGE="$WORK/dmg"
-mkdir -p "$STAGE"
+mkdir -p "$STAGE/.background"
 ditto "$APP" "$STAGE/Lipflow.app"
 ln -s /Applications "$STAGE/Applications"
+# The window: a background saying what to do, Lipflow on the left, Applications on the right.
+swift "$SCRIPT_DIR/make-dmg-background.swift" "$WORK/bg.png" "$WORK/bg@2x.png" >/dev/null
+tiffutil -cathidpicheck "$WORK/bg.png" "$WORK/bg@2x.png" -out "$STAGE/.background/background.tiff" >/dev/null 2>&1
+RW="$WORK/rw.dmg"
+hdiutil create -volname "Lipflow" -srcfolder "$STAGE" -ov -format UDRW -fs HFS+ "$RW" >/dev/null
+MOUNT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk -F'\t' '/\/Volumes\//{print $NF}')"
+[[ -d "$MOUNT" ]] || die "could not mount the DMG to lay it out"
+VOLUME="$(basename "$MOUNT")"
+# Finder writes the window's layout (.DS_Store). It needs Automation permission for Finder the
+# first time; without it, or on a timeout, the DMG keeps Finder's default layout.
+if perl -e 'alarm 90; exec @ARGV' osascript >/dev/null <<APPLESCRIPT
+tell application "Finder"
+  tell disk "$VOLUME"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set the bounds of container window to {200, 120, 840, 548}
+    set viewOptions to the icon view options of container window
+    set arrangement of viewOptions to not arranged
+    set icon size of viewOptions to 128
+    set text size of viewOptions to 13
+    set background picture of viewOptions to file ".background:background.tiff"
+    set position of item "Lipflow.app" of container window to {160, 200}
+    set position of item "Applications" of container window to {480, 200}
+    close
+    open
+    update without registering applications
+    delay 2
+    close
+  end tell
+end tell
+APPLESCRIPT
+then
+  echo "Laid out the DMG window"
+else
+  echo "(could not lay out the DMG window with Finder: it opens with Finder's default layout)"
+fi
+chmod -Rf go-w "$MOUNT" || true
+sync
+hdiutil detach "$MOUNT" -quiet || hdiutil detach "$MOUNT" -force -quiet
 rm -f "$DMG"
-hdiutil create -volname "Lipflow" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
 if [[ -n "${DEVELOPER_ID_APP:-}" ]]; then
   codesign --force --timestamp --sign "$DEVELOPER_ID_APP" "$DMG"
 fi

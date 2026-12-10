@@ -55,9 +55,9 @@ final class AppController: ObservableObject {
 
     var statusLine: String {
         switch modelState {
-        case .loading: return "Loading…"
-        case .ready: return "Ready"
-        case .failed: return "Model unavailable"
+        case .loading: return "Lipflow is loading…"
+        case .ready: return "Lipflow is ready"
+        case .failed: return "Lipflow can't load its model"
         }
     }
 
@@ -71,6 +71,12 @@ final class AppController: ObservableObject {
         Storage.ensureHome()
         _ = Storage.loadWords()
         camera.delegate = self
+        #if DEBUG
+        if let folder = UISnapshots.folder {
+            UISnapshots.run(self, into: folder)
+            return
+        }
+        #endif
 
         hotkey.onKeyDown = { [weak self] in self?.ptt.keyDown(at: ProcessInfo.processInfo.systemUptime) }
         hotkey.onKeyUp = { [weak self] in self?.ptt.keyUp(at: ProcessInfo.processInfo.systemUptime) }
@@ -366,11 +372,40 @@ final class AppController: ObservableObject {
 
     func showSettings() {
         if settings == nil {
-            settings = AppWindow(title: "Lipflow Settings", size: SettingsView.size,
+            settings = AppWindow(title: "Lipflow Settings", size: SettingsView.size, showsTitle: true,
                                  content: SettingsView(controller: self))
         }
         settings?.show()
     }
+
+    /// The standard About panel, with a line on what Lipflow is and a link to the project.
+    func showAbout() {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        let small: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: paragraph,
+        ]
+        let credits = NSMutableAttributedString(string: "Silent dictation from your lips.\nRuns on this Mac.\n\n",
+                                                attributes: small)
+        var link = small
+        link[.link] = URL(string: "https://github.com/amywork777/lipflow")
+        credits.append(NSAttributedString(string: "github.com/amywork777/lipflow", attributes: link))
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+
+    #if DEBUG
+    func snapshotState(model: ModelState, hotkeyReady ready: Bool) {
+        modelState = model
+        hotkeyReady = ready
+    }
+
+    func closeOnboardingForSnapshots() {
+        onboarding?.close()
+    }
+    #endif
 
     func showOnboarding(at step: OnboardingStep) {
         if onboarding == nil {
