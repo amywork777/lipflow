@@ -18,7 +18,7 @@ from .hud import ACCENT, GREEN, _glass, _rgb, symbol
 from .onboarding import GlassWindow, _text
 from .paths import HOME, PERSONAL_VSR
 
-SW, SH = 560, 700
+SW, SH = 560, 742
 
 
 def _capsule(target, title, action, frame, primary=False):
@@ -127,7 +127,9 @@ class Settings(NSObject):
                                          s.get("learn_corrections", True), "toggleLearn:")
         self.whisper_switch = self._switch(p, y - 250, "Whisper mode: lips + a soft whisper (uses the mic)",
                                            s.get("whisper", False), "toggleWhisper:")
-        _text(p, NSMakeRect(36, y - 288, SW - 72, 18), f"Cleanup: {self.app.cleaner.describe()}", 12, alpha=0.55)
+        self.emoji_switch = self._switch(p, y - 292, "Add 😊 / 🙁 when I hold a smile or frown",
+                                         s.get("face_emoji", True), "toggleEmoji:")
+        _text(p, NSMakeRect(36, y - 330, SW - 72, 18), f"Cleanup: {self.app.cleaner.describe()}", 12, alpha=0.55)
         p.addSubview_(_capsule(self, "Open my data folder", "openData:", NSMakeRect(36, 40, 190, 34)))
         _text(p, NSMakeRect(240, 48, SW - 276, 18), "Clips, phrases, your trained models. Never uploaded.",
               11.5, alpha=0.5)
@@ -208,6 +210,10 @@ class Settings(NSObject):
         self._save()
         if on and self.app.av_reader is None:
             self.app.jobs.put(("whisper",))  # downloads the model the first time
+
+    def toggleEmoji_(self, sender):
+        self.app.settings["face_emoji"] = bool(sender.state())
+        self._save()
 
     def toggleLearn_(self, sender):
         self.app.settings["learn_corrections"] = bool(sender.state())

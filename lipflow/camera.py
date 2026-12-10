@@ -29,6 +29,8 @@ class Recording:
     grays: list[np.ndarray] = field(default_factory=list)
     anchors: list["np.ndarray | None"] = field(default_factory=list)
     mouth_open: list[float] = field(default_factory=list)
+    blend: list["np.ndarray | None"] = field(default_factory=list)
+    corner_drop: list["float | None"] = field(default_factory=list)
 
     def snapshot(self):
         # The capture thread appends to these one after another; take a length all three have.
@@ -368,6 +370,8 @@ class Camera:
                             rec.grays.append(face_crop(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), obs, rec))
                             rec.anchors.append(obs.anchors if obs else None)
                             rec.mouth_open.append(obs.mouth_open if obs else 0.0)
+                            rec.blend.append(obs.blend if obs else None)
+                            rec.corner_drop.append(obs.corner_drop if obs else None)
                 if self.on_frame is not None:
                     try:
                         self.on_frame(frame, obs, rec is not None)
