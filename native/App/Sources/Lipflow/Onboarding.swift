@@ -295,12 +295,11 @@ private struct WelcomePage: View {
                 }
                 .padding(Space.s)
             }
-            Text(ModelLicense.markdown)
+            Text(ModelLicense.short)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .tint(Palette.accent)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
         }
     }
 }

@@ -68,9 +68,10 @@ func waitFor<T: Sendable>(timeout: Double, _ operation: @escaping @Sendable () a
 enum ModelLicense {
     static let notice = "Lip-reading model by Auto-AVSR, licensed for non-commercial research use only."
     static let url = URL(string: "https://github.com/amywork777/lipflow/blob/main/THIRD_PARTY_NOTICES")!
-    /// The notice with a "License" link, for SwiftUI `Text`.
-    static var markdown: AttributedString {
-        (try? AttributedString(markdown: "\(notice) [License](\(url.absoluteString))")) ?? AttributedString(notice)
+    /// One line for setup, with a "License" link.
+    static var short: AttributedString {
+        let line = "Model licensed for non-commercial research use only."
+        return (try? AttributedString(markdown: "\(line) [License](\(url.absoluteString))")) ?? AttributedString(line)
     }
 }
 
