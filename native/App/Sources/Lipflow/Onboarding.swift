@@ -94,14 +94,18 @@ final class OnboardingWindow {
 
 // MARK: - Views
 
+/// One layout for every page: the page's content centred in the space above a fixed footer, so
+/// nothing jumps between pages; the footer holds the buttons, then the page dots well below them.
 struct OnboardingView: View {
-    static let size = NSSize(width: 560, height: 540)
+    static let size = NSSize(width: 520, height: 600)
+    static let contentWidth: CGFloat = 432
 
     @ObservedObject var model: OnboardingModel
     @ObservedObject var controller: AppController
 
     var body: some View {
         VStack(spacing: 0) {
+            Spacer(minLength: Space.xl)
             Group {
                 switch model.step {
                 case .welcome: WelcomePage(model: model)
@@ -110,13 +114,74 @@ struct OnboardingView: View {
                 case .done: DonePage(model: model, controller: controller)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(width: Self.contentWidth)
+            Spacer(minLength: Space.l)
+            Footer(model: model, controller: controller)
+        }
+        .padding(.bottom, Space.m)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .tint(Palette.accent)
+    }
+}
+
+/// The buttons for the current page, then the page dots, at the same place on every page.
+private struct Footer: View {
+    @ObservedObject var model: OnboardingModel
+    @ObservedObject var controller: AppController
+
+    var body: some View {
+        VStack(spacing: Space.m) {
+            VStack(spacing: Space.s) {
+                HStack(spacing: Space.s) { buttons }
+                    .frame(height: 32)
+                secondary
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Palette.accent)
+                    .font(.callout)
+                    .frame(height: 16)
+            }
             StepDots(current: model.step)
         }
-        .padding(.horizontal, 44)
-        .padding(.top, 40)
-        .padding(.bottom, 20)
-        .frame(width: Self.size.width, height: Self.size.height)
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        switch model.step {
+        case .welcome:
+            PrimaryButton("Get Started") { model.go(to: .permissions) }
+        case .permissions:
+            PrimaryButton(model.allGranted ? "Continue" : "Waiting for Permissions…") { model.go(to: .tryIt) }
+                .disabled(!model.allGranted)
+        case .tryIt:
+            SecondaryButton("Back") { model.go(to: .permissions) }
+            PrimaryButton(tryItSucceeded ? "Continue" : "Skip") { model.go(to: .done) }
+        case .done:
+            PrimaryButton("Start Using Lipflow") {
+                controller.finishOnboarding(launchAtLogin: model.launchAtLogin)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var secondary: some View {
+        switch model.step {
+        case .permissions:
+            HStack(spacing: Space.s) {
+                if model.needsRestart {
+                    Button("Turned them on? Restart Lipflow") { Relaunch.now() }
+                }
+                if !model.allGranted {
+                    Button("Skip for now") { model.go(to: .tryIt) }
+                }
+            }
+        default:
+            Color.clear
+        }
+    }
+
+    private var tryItSucceeded: Bool {
+        if case .result = controller.tryIt { return true }
+        return false
     }
 }
 
@@ -127,22 +192,22 @@ private struct PageHeader: View {
     var tint: Color = Palette.accent
 
     var body: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                Circle().fill(tint.opacity(0.18))
-                Image(systemName: symbol)
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(tint)
+        VStack(spacing: Space.s) {
+            Image(systemName: symbol)
+                .font(.system(size: 24, weight: .medium))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(tint)
+                .frame(width: 56, height: 56)
+                .background(tint.opacity(0.12), in: Circle())
+            VStack(spacing: Space.xs) {
+                Text(title)
+                    .font(.title.weight(.semibold))
+                Text(subtitle)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 64, height: 64)
-            Text(title)
-                .font(.system(size: 24, weight: .bold))
-                .multilineTextAlignment(.center)
-            Text(subtitle)
-                .font(.system(size: 13.5))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.center)
         }
     }
 }
@@ -158,27 +223,56 @@ private struct PrimaryButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title).frame(minWidth: 180)
+            Text(title).frame(minWidth: 128)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .tint(Palette.accent)
+        .buttonStyle(FlatButtonStyle())
         .keyboardShortcut(.defaultAction)
     }
 }
 
+private struct SecondaryButton: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).frame(minWidth: 80)
+        }
+        .buttonStyle(FlatButtonStyle(prominent: false))
+    }
+}
+
+/// A page indicator like the system's: small dots, the current one in the primary colour.
 private struct StepDots: View {
     let current: OnboardingStep
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.xs) {
             ForEach(OnboardingStep.allCases, id: \.rawValue) { step in
-                Capsule()
-                    .fill(step == current ? Palette.accent : Color.secondary.opacity(0.3))
-                    .frame(width: step == current ? 18 : 7, height: 7)
+                Circle()
+                    .fill(step == current ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary))
+                    .frame(width: 6, height: 6)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: current)
+        .accessibilityElement()
+        .accessibilityLabel("Step \(current.rawValue + 1) of \(OnboardingStep.allCases.count)")
+    }
+}
+
+/// A rounded group of rows, as in a grouped Form (Settings), for the setup pages.
+private struct RowGroup<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(.quinary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.quaternary, lineWidth: 0.5))
     }
 }
 
@@ -186,18 +280,26 @@ private struct WelcomePage: View {
     @ObservedObject var model: OnboardingModel
 
     var body: some View {
-        VStack(spacing: 24) {
-            PageHeader(symbol: "mouth", title: "Lipflow reads your lips",
+        VStack(spacing: Space.l) {
+            PageHeader(symbol: "mouth", title: "Lipflow Reads Your Lips",
                        subtitle: "Hold a key, silently mouth what you want to type, let go, and the text "
                            + "appears wherever your cursor is. No sound, no microphone.")
-            Label("The camera only runs while you hold the key, and the video never leaves your Mac.",
-                  systemImage: "lock.fill")
-                .font(.system(size: 12.5))
+            RowGroup {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s - Space.xxs) {
+                    Image(systemName: "lock.fill").foregroundStyle(.secondary)
+                    Text("The camera only runs while you hold the key, and video never leaves your Mac.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(Space.s)
+            }
+            Text(ModelLicense.short)
+                .font(.caption)
                 .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Spacer()
-            PrimaryButton("Get started") { model.go(to: .permissions) }
-            Spacer().frame(height: 8)
+                .tint(Palette.accent)
+                .lineLimit(1)
         }
     }
 }
@@ -206,31 +308,18 @@ private struct PermissionsPage: View {
     @ObservedObject var model: OnboardingModel
 
     var body: some View {
-        VStack(spacing: 20) {
-            PageHeader(symbol: "lock.shield", title: "Three permissions",
+        VStack(spacing: Space.l) {
+            PageHeader(symbol: "lock.shield", title: "Three Permissions",
                        subtitle: "macOS asks for each one once. Allow it, then come back here.")
-            VStack(spacing: 10) {
-                ForEach(Permission.allCases, id: \.self) { permission in
+            RowGroup {
+                ForEach(Array(Permission.allCases.enumerated()), id: \.element) { index, permission in
+                    if index > 0 { Divider().padding(.leading, 56) }
                     PermissionRow(permission: permission, granted: model.isGranted(permission)) {
                         Permissions.request(permission)
                         model.refresh()
                     }
                 }
             }
-            Spacer()
-            PrimaryButton(model.allGranted ? "Continue" : "Waiting for permissions…") { model.go(to: .tryIt) }
-                .disabled(!model.allGranted)
-            HStack(spacing: 16) {
-                if model.needsRestart {
-                    Button("Turned them on? Restart Lipflow") { Relaunch.now() }
-                }
-                if !model.allGranted {
-                    Button("Skip for now") { model.go(to: .tryIt) }
-                }
-            }
-            .buttonStyle(.link)
-            .font(.system(size: 12))
-            .frame(height: 18)
         }
     }
 }
@@ -241,26 +330,29 @@ private struct PermissionRow: View {
     let allow: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.s) {
             Image(systemName: permission.symbol)
-                .font(.system(size: 17))
-                .frame(width: 28)
+                .font(.system(size: 16))
+                .foregroundStyle(.secondary)
+                .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(permission.title).font(.system(size: 14, weight: .semibold))
-                Text(permission.reason).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(permission.title).font(.headline)
+                Text(permission.reason).font(.callout).foregroundStyle(.secondary)
             }
-            Spacer()
+            Spacer(minLength: Space.xs)
             if granted {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 20))
+                Label("Allowed", systemImage: "checkmark.circle.fill")
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 18))
                     .foregroundStyle(Palette.green)
+                    .frame(minWidth: 64, alignment: .trailing)
             } else {
                 Button("Allow", action: allow)
+                    .frame(minWidth: 64, alignment: .trailing)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, Space.s)
+        .frame(height: 56)
     }
 }
 
@@ -272,44 +364,39 @@ private struct TryItPage: View {
     private var key: PTTKey { PTTKey(rawValue: keyRaw) ?? .rightOption }
 
     var body: some View {
-        VStack(spacing: 20) {
-            PageHeader(symbol: "quote.bubble", title: "Try it",
-                       subtitle: "Hold \(key.shortName), silently mouth “hello world” facing the camera, then let go. "
-                           + "Double-tap the key for hands-free; Esc cancels.")
-            status
-                .frame(maxWidth: .infinity, minHeight: 110)
-                .padding(16)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            if !controller.hotkeyReady {
-                HStack(spacing: 10) {
-                    Label("Lipflow can't hear the key yet.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Palette.amber)
-                    Button("Restart Lipflow") { Relaunch.now() }
+        VStack(spacing: Space.l) {
+            PageHeader(symbol: "quote.bubble", title: "Try It",
+                       subtitle: "Hold \(key.shortName), silently mouth “hello world” facing the camera, then "
+                           + "let go. Double-tap the key for hands-free. Esc cancels.")
+            VStack(spacing: Space.s) {
+                RowGroup {
+                    status
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 112)
+                        .padding(.horizontal, Space.s)
                 }
-                .font(.system(size: 12))
-            }
-            Spacer()
-            HStack(spacing: 12) {
-                Button("Back") { model.go(to: .permissions) }
-                    .controlSize(.large)
-                PrimaryButton(isSuccess ? "Continue" : "Skip") { model.go(to: .done) }
+                if !controller.hotkeyReady {
+                    HStack(spacing: Space.xs) {
+                        Label("Lipflow can't hear the key yet.", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Palette.amber)
+                        Button("Restart Lipflow") { Relaunch.now() }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Palette.accent)
+                    }
+                    .font(.callout)
+                }
             }
         }
-    }
-
-    private var isSuccess: Bool {
-        if case .result = controller.tryIt { return true }
-        return false
     }
 
     @ViewBuilder
     private var status: some View {
         switch controller.modelState {
         case .failed(let message):
-            Text(message).foregroundStyle(Palette.amber)
+            Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Palette.amber)
         case .loading:
-            VStack(spacing: 10) {
-                ProgressView()
+            VStack(spacing: Space.xs) {
+                ProgressView().controlSize(.small)
                 Text("Loading the lip-reading model…").foregroundStyle(.secondary)
             }
         case .ready:
@@ -321,30 +408,48 @@ private struct TryItPage: View {
     private var practiceStatus: some View {
         switch controller.tryIt ?? .waiting {
         case .waiting:
-            Text("Waiting for you to hold \(key.shortName)…").foregroundStyle(.secondary)
+            VStack(spacing: Space.xs) {
+                KeyCap(key.shortName)
+                Text("Waiting for you to hold the key…").foregroundStyle(.secondary)
+            }
         case .listening(let text):
-            VStack(spacing: 6) {
+            VStack(spacing: Space.xs) {
                 Label("Listening", systemImage: "mouth.fill").foregroundStyle(Palette.accent)
-                Text(text.isEmpty ? " " : text).font(.system(size: 15)).foregroundStyle(.secondary)
+                Text(text.isEmpty ? " " : text).font(.title3).foregroundStyle(.secondary)
             }
         case .reading(let text):
-            VStack(spacing: 6) {
-                Label("Reading your lips…", systemImage: "waveform")
-                Text(text.isEmpty ? " " : text).font(.system(size: 15)).foregroundStyle(.secondary)
+            VStack(spacing: Space.xs) {
+                Label("Reading your lips…", systemImage: "waveform").foregroundStyle(.secondary)
+                Text(text.isEmpty ? " " : text).font(.title3).foregroundStyle(.secondary)
             }
         case .result(let text):
-            VStack(spacing: 8) {
-                Text("Lipflow read").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                Text("“\(text)”").font(.system(size: 20, weight: .semibold)).multilineTextAlignment(.center)
-                Text("In any app, this is pasted at your cursor. Try again or continue.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+            VStack(spacing: Space.xs) {
+                Text("Lipflow read").font(.callout).foregroundStyle(.secondary)
+                Text("“\(text)”").font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                Text("In any app, this is pasted at your cursor.").font(.callout).foregroundStyle(.secondary)
             }
         case .problem(let title, let advice):
-            VStack(spacing: 6) {
+            VStack(spacing: Space.xs) {
                 Label(title, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Palette.amber)
-                Text(advice).foregroundStyle(.secondary)
+                Text(advice).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
         }
+    }
+}
+
+/// A key drawn like a keyboard key, for "hold this key".
+private struct KeyCap: View {
+    let label: String
+    init(_ label: String) { self.label = label }
+
+    var body: some View {
+        Text(label)
+            .font(.system(.body, design: .rounded).weight(.medium))
+            .padding(.horizontal, Space.s - Space.xxs)
+            .frame(minWidth: 40, minHeight: 32)
+            .background(.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.tertiary, lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.15), radius: 0, y: 1)
     }
 }
 
@@ -352,27 +457,58 @@ private struct DonePage: View {
     @ObservedObject var model: OnboardingModel
     @ObservedObject var controller: AppController
     @AppStorage(PrefKey.ptt) private var keyRaw = PTTKey.rightOption.rawValue
+    @AppStorage(PrefKey.shareUsage) private var shareUsage = true
 
     var body: some View {
-        VStack(spacing: 22) {
-            PageHeader(symbol: "checkmark", title: "You're all set",
+        VStack(spacing: Space.l) {
+            PageHeader(symbol: "checkmark", title: "You're All Set",
                        subtitle: "Lipflow lives in the menu bar. Hold the key anywhere and mouth your words.",
                        tint: Palette.green)
-            Form {
-                Picker("Push-to-talk key", selection: $keyRaw) {
-                    ForEach(PTTKey.allCases) { key in
-                        Text(key.title).tag(key.rawValue)
+            RowGroup {
+                row("Push-to-talk key") {
+                    Picker("Push-to-talk key", selection: $keyRaw) {
+                        ForEach(PTTKey.allCases) { key in
+                            Text(key.title).tag(key.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                Divider().padding(.leading, Space.s)
+                row("Open Lipflow when you log in") {
+                    Toggle("Open Lipflow when you log in", isOn: $model.launchAtLogin).labelsHidden()
+                }
+                if UsageReporter.available {
+                    Divider().padding(.leading, Space.s)
+                    row("Share anonymous usage counts", note: UsageNotice.short) {
+                        Toggle("Share anonymous usage counts", isOn: $shareUsage).labelsHidden()
                     }
                 }
-                Toggle("Open Lipflow when you log in", isOn: $model.launchAtLogin)
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .frame(height: 130)
-            Spacer()
-            PrimaryButton("Start using Lipflow") {
-                controller.finishOnboarding(launchAtLogin: model.launchAtLogin)
+            .toggleStyle(.switch)
+            .onAppear { Prefs.usageNoticeShown = true }
+            .onChange(of: shareUsage) {
+                if !shareUsage { UsageReporter.shared.turnedOff() }
             }
         }
+    }
+
+    /// A row as in a grouped Form: the label on the left, the control on the right.
+    private func row<Control: View>(_ label: String, note: String? = nil,
+                                    @ViewBuilder _ control: () -> Control) -> some View {
+        HStack(spacing: Space.s) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                if let note {
+                    Text(note).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            control()
+        }
+        .padding(.horizontal, Space.s)
+            .padding(.vertical, Space.xs + Space.xxs)
+            .frame(minHeight: 44)
     }
 }

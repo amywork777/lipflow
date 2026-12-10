@@ -14,5 +14,5 @@ Lipflow bundles code from these projects:
 - Chaplin by Amanvir Parhar (MIT License) — the original "type what you mouth" idea and the
   Hugging Face mirrors of the model weights.
 
-Model weights (downloaded by setup.sh, not redistributed here) are the Auto-AVSR LRS3 models; the
-LRS3 dataset is licensed for non-commercial research use, so treat the weights the same way.
+Model weights (downloaded by setup.sh; the Mac app bundles a Core ML conversion) are the Auto-AVSR
+LRS3 models, licensed for non-commercial research use only. See THIRD_PARTY_NOTICES.

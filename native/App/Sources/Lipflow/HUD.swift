@@ -30,9 +30,9 @@ enum HUDMode {
 }
 
 enum HUDMetrics {
-    static let pill = CGSize(width: 420, height: 60)
-    static let mouth = CGSize(width: 224, height: 140)
-    static let panel = CGSize(width: 460, height: 250)
+    static let pill = CGSize(width: 400, height: 56)
+    static let mouth = CGSize(width: 224, height: 136)
+    static let panel = CGSize(width: 440, height: 240)
     static let bars = 16
     static let restartingCamera = "Restarting camera…"
     static let startingCamera = "Starting camera…"
@@ -148,14 +148,14 @@ struct HUDView: View {
     @ObservedObject var model: HUDModel
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Space.xs) {
             PillView(model: model)
             if model.mode == .listening, let frame = model.frame {
                 MouthView(frame: frame)
                     .transition(.opacity)
             }
         }
-        .padding(.top, 8)
+        .padding(.top, Space.xs)
         .frame(width: HUDMetrics.panel.width, height: HUDMetrics.panel.height, alignment: .top)
         .opacity(model.visible ? 1 : 0)
         .environment(\.colorScheme, .dark)
@@ -166,18 +166,16 @@ private struct PillView: View {
     @ObservedObject var model: HUDModel
 
     var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Circle().fill(model.mode.tint.opacity(0.16))
-                Image(systemName: model.mode.symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(model.mode.tint)
-            }
-            .frame(width: 36, height: 36)
+        HStack(spacing: Space.s - Space.xxs) {
+            Image(systemName: model.mode.symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(model.mode.tint)
+                .frame(width: 32, height: 32)
+                .background(model.mode.tint.opacity(0.18), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.title.uppercased())
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.68))
+                Text(model.title)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.6))
                     .lineLimit(1)
                 Text(model.text.isEmpty ? " " : model.text)
                     .font(.system(size: 14, weight: .medium))
@@ -191,8 +189,8 @@ private struct PillView: View {
                 MeterView(mode: model.mode, levels: model.levels)
             }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 18)
+        .padding(.leading, Space.s - Space.xxs)
+        .padding(.trailing, Space.s + Space.xxs)
         .frame(width: HUDMetrics.pill.width, height: HUDMetrics.pill.height)
         .hudSurface(Capsule(), cornerRadius: HUDMetrics.pill.height / 2)
     }
@@ -261,16 +259,15 @@ private struct MouthView: View {
                     .frame(width: HUDMetrics.mouth.width, height: HUDMetrics.mouth.height - 12, alignment: .bottom)
             }
 
-            RecTag().padding(8)
+            RecTag().padding(Space.xs)
         }
         .frame(width: HUDMetrics.mouth.width, height: HUDMetrics.mouth.height)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Palette.accent.opacity(0.75), lineWidth: 1.5)
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
         )
-        .padding(6)
-        .hudSurface(RoundedRectangle(cornerRadius: 22, style: .continuous), cornerRadius: 22)
+        .shadow(color: .black.opacity(0.3), radius: 10, y: 3)
     }
 }
 
