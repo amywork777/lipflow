@@ -105,6 +105,16 @@ def test_names_snap_by_lip_shape_but_everyday_words_stay():
     assert snap("I MADE A MISTAKE IN THE MEETING") == "I MADE A MISTAKE IN THE MEETING"
 
 
+def test_y_stem_inflections_are_words_not_names():
+    from lipflow.visemes import is_word, snap_names
+    # web2 lists the stem but not these forms, so they used to count as misread names
+    for w in ("denied", "replied", "tidied", "earlier", "busier", "lazier", "funniest", "healthiest"):
+        assert is_word(w)
+    assert snap_names("MY REQUEST WAS DENIED", ["Nadia"], lambda w: False) == "MY REQUEST WAS DENIED"
+    assert snap_names("NOBODY IS LAZIER THAN ME", ["Nadia"], lambda w: False) == "NOBODY IS LAZIER THAN ME"
+    assert snap_names("HELLO NADEA", ["Nadia"], lambda w: False) == "HELLO NADIA"
+
+
 def test_context_names_from_titles():
     from lipflow.context import extract_names
     assert extract_names("Miguel (DM) - Vizcom - Slack") == ["Miguel", "Vizcom", "Slack"]

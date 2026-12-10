@@ -1,0 +1,115 @@
+// lipflow-bench MODELS_DIR BENCH_DIR
+//
+// The Core ML pipeline on the benchmark sentences written by `native/export/dump_bench.py`,
+// compared with the Python app's answers.
+//   MODELS_DIR: LipflowEncoder / LipflowDecoder / LipflowLM (.mlmodelc or .mlpackage) + tokens.txt
+//   BENCH_DIR:  bench.json = [{"file", "frames", "text", "nbest"}] and the raw crops (frames x 96 x 96
+//               uint8) of each sentence
+// For each sentence: LipReader.encode -> read(nbest: 5). Prints top-1 against the reference and the
+// Python n-best, then the WER (as `lipflow/bench.py`), how many top-1 / full 5-best lists match
+// Python's, and the average encode / beam-search time. Exits 1 if the WER is more than 1.0 point
+// above the Python WER (from each sentence's nbest[0]).
+import Foundation
+
+#if canImport(CoreML)
+import LipflowKit
+
+struct BenchItem: Decodable {
+    let file: String
+    let frames: Int
+    let text: String
+    let nbest: [String]
+}
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
+    exit(2)
+}
+
+func milliseconds(since start: DispatchTime) -> Double {
+    Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e6
+}
+
+let args = CommandLine.arguments
+guard args.count == 3 else { fail("usage: lipflow-bench MODELS_DIR BENCH_DIR") }
+let modelsDir = URL(fileURLWithPath: args[1]), benchDir = URL(fileURLWithPath: args[2])
+
+let items: [BenchItem]
+do {
+    items = try JSONDecoder().decode([BenchItem].self, from: Data(contentsOf: benchDir.appendingPathComponent("bench.json")))
+} catch {
+    fail("cannot read \(benchDir.path)/bench.json: \(error)")
+}
+
+let reader: LipReader
+var t0 = DispatchTime.now()
+do {
+    reader = try LipReader(models: modelsDir, beam: 4)
+    try reader.warmup()
+} catch {
+    fail("cannot load the models from \(modelsDir.path): \(error)")
+}
+print(String(format: "models ready in %.2f s (encoder on %@)", milliseconds(since: t0) / 1000,
+             String(describing: reader.models.encoderUnits)))
+
+var swiftErrors = 0, pythonErrors = 0, words = 0
+var top1Same = 0, nbestSame = 0
+var encodeMs = 0.0, beamMs = 0.0
+for (i, item) in items.enumerated() {
+    let crops: [UInt8]
+    do {
+        crops = [UInt8](try Data(contentsOf: benchDir.appendingPathComponent(item.file)))
+    } catch {
+        fail("cannot read \(item.file): \(error)")
+    }
+    guard crops.count == item.frames * 96 * 96 else {
+        fail("\(item.file): \(crops.count) bytes, expected \(item.frames) x 96 x 96")
+    }
+    do {
+        t0 = DispatchTime.now()
+        let encoded = try reader.encode(crops: crops, count: item.frames)
+        encodeMs += milliseconds(since: t0)
+        t0 = DispatchTime.now()
+        let nbest = try reader.read(encoded, nbest: 5)
+        beamMs += milliseconds(since: t0)
+
+        let top = nbest.first ?? "", pyTop = item.nbest.first ?? ""
+        let e = WordErrorRate.errors(hypothesis: top, reference: item.text)
+        let pe = WordErrorRate.errors(hypothesis: pyTop, reference: item.text)
+        swiftErrors += e.errors
+        pythonErrors += pe.errors
+        words += e.words
+        let sameTop = top == pyTop, sameList = nbest == item.nbest
+        if sameTop { top1Same += 1 }
+        if sameList { nbestSame += 1 }
+        let tag = sameList ? "same 5-best" : (sameTop ? "same top-1" : "DIFFERS")
+        print(String(format: "[%2d/%d] %d/%d wrong (python %d)  %@", i + 1, items.count, e.errors, e.words, pe.errors, tag))
+        print("    swift:  \(top)")
+        if !sameTop { print("    python: \(pyTop)") }
+        print("    ref:    \(item.text)")
+        if sameTop && !sameList {
+            print("    swift n-best:  \(nbest)")
+            print("    python n-best: \(item.nbest)")
+        }
+    } catch {
+        fail("\(item.file): \(error)")
+    }
+}
+
+let n = max(items.count, 1)
+let wer = 100 * Double(swiftErrors) / Double(max(words, 1))
+let pyWer = 100 * Double(pythonErrors) / Double(max(words, 1))
+print("")
+print("\(items.count) sentences, beam 4")
+print(String(format: "  WER          %.2f%% (python %.2f%%)", wer, pyWer))
+print("  top-1 same   \(top1Same)/\(items.count)")
+print("  5-best same  \(nbestSame)/\(items.count)")
+print(String(format: "  encode       %.0f ms per sentence", encodeMs / Double(n)))
+print(String(format: "  beam search  %.0f ms per sentence", beamMs / Double(n)))
+if wer > pyWer + 1.0 {
+    print(String(format: "FAIL: WER %.2f%% is more than 1 point above Python's %.2f%%", wer, pyWer))
+    exit(1)
+}
+#else
+print("macOS only")
+#endif
