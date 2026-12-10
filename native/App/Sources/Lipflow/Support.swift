@@ -64,6 +64,16 @@ func waitFor<T: Sendable>(timeout: Double, _ operation: @escaping @Sendable () a
 /// and the live meter. Each shade is picked for contrast (WCAG): white button text on the fill is
 /// 4.7:1 (light) and 4.5:1 (dark), pink text on the window 4.7:1 (light) and 5.6:1 (dark), and
 /// the button against the window at least 3:1. Status colours are the system ones.
+/// The bundled lip-reading model's terms, shown in onboarding, About and the README.
+enum ModelLicense {
+    static let notice = "Lip-reading model by Auto-AVSR, licensed for non-commercial research use only."
+    static let url = URL(string: "https://github.com/amywork777/lipflow/blob/main/THIRD_PARTY_NOTICES")!
+    /// The notice with a "License" link, for SwiftUI `Text`.
+    static var markdown: AttributedString {
+        (try? AttributedString(markdown: "\(notice) [License](\(url.absoluteString))")) ?? AttributedString(notice)
+    }
+}
+
 enum Palette {
     static let accent = dynamic(light: (0.78, 0.13, 0.32), dark: (1.00, 0.47, 0.60))
     static let buttonFill = dynamic(light: (0.84, 0.19, 0.36), dark: (0.85, 0.21, 0.38))

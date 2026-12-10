@@ -88,6 +88,8 @@ for name in LipflowEncoder LipflowDecoder LipflowLM; do
   [[ -d "$APP/Contents/Resources/Models/$name.mlmodelc" ]] || die "$name.mlmodelc missing from the app"
 done
 [[ -f "$APP/Contents/Resources/Models/tokens.txt" ]] || die "tokens.txt missing from the app"
+grep -q "non-commercial research use only" "$APP/Contents/Resources/THIRD_PARTY_NOTICES" \
+  || die "THIRD_PARTY_NOTICES missing from the app"
 
 step "Ready for release (nothing was tagged or published)"
 echo "  $DMG ($(du -h "$DMG" | cut -f1)), Lipflow $VERSION ($BUILD)"

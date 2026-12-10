@@ -392,6 +392,10 @@ final class AppController: ObservableObject {
         var link = small
         link[.link] = URL(string: "https://github.com/amywork777/lipflow")
         credits.append(NSAttributedString(string: "github.com/amywork777/lipflow", attributes: link))
+        credits.append(NSAttributedString(string: "\n\n" + ModelLicense.notice + " ", attributes: small))
+        var license = small
+        license[.link] = ModelLicense.url
+        credits.append(NSAttributedString(string: "License", attributes: license))
         NSApp.activate()
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
     }

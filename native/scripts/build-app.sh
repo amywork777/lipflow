@@ -120,6 +120,8 @@ for name in LipflowEncoder LipflowDecoder LipflowLM; do
 done
 [[ -f "$MODELS/tokens.txt" ]] || die "missing tokens.txt in $MODELS"
 cp "$MODELS/tokens.txt" "$MODELS_OUT/"
+# The model is non-commercial research use only; its terms travel with the app.
+cp "$REPO/THIRD_PARTY_NOTICES" "$REPO/LICENSE" "$APP/Contents/Resources/"
 du -sh "$MODELS_OUT"
 
 # -- icon ---------------------------------------------------------------------------------------

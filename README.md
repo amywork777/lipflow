@@ -23,6 +23,11 @@ later on Apple Silicon.
 3. Open Lipflow and allow Camera, Input Monitoring and Accessibility when it asks.
 4. Hold Right Option, mouth your words, let go.
 
+The app includes the lip-reading model, converted from the pre-trained
+[Auto-AVSR](https://github.com/mpc001/auto_avsr) LRS3 models. The model is licensed for
+non-commercial research use only; see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) (also inside
+the app, and linked from onboarding and the About window).
+
 The native app doesn't have face training, whisper mode or Wispr import yet; the Python app
 below does. Building it yourself: see [native/App/README.md](native/App/README.md).
 
@@ -325,5 +330,6 @@ The LRS3-trained weights are for non-commercial research use.
 ## License
 
 MIT, see [LICENSE](LICENSE). Bundled third-party code keeps its own license, listed in
-[NOTICE](NOTICE). The model weights that setup.sh downloads come from the LRS3 dataset, which is
-for non-commercial research use only.
+[NOTICE](NOTICE). The lip-reading model (downloaded by setup.sh, and bundled in the Mac app) is
+trained on the LRS3 dataset and is licensed for non-commercial research use only; see
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
