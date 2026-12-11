@@ -31,9 +31,22 @@ final class Recording: @unchecked Sendable {
     let clip = Clip()
 
     // Camera queue only:
-    /// The last face box, reused for frames where the face is lost (as in Python's face_crop).
+    /// The last face box, reused for frames where the face is lost or not tracked (as in Python's
+    /// face_crop).
     var faceBox: FaceBox?
     var tooLongReported = false
+
+    // Model queue only:
+    /// The mouth crops so far, shared by the live previews and the final read so each only
+    /// computes the frames that arrived since the last one (`read_recording` in the Python app).
+    var crops = IncrementalCrops()
+
+    /// The clip's mouth crops so far (`MouthCrops.make` on it, exactly), or nil without a face.
+    /// Model queue only.
+    func mouthCrops() -> [UInt8]? {
+        let snapshot = clip.snapshot()
+        return crops.update(times: snapshot.times, frames: snapshot.frames, anchors: snapshot.anchors)
+    }
 
     var frameCount: Int { clip.count }
     var duration: Double { clip.duration }
@@ -43,8 +56,9 @@ final class Recording: @unchecked Sendable {
 
 /// The webcam, port of `lipflow/camera.py`: opened lazily on the first recording, warm-up frames
 /// skipped, closed again after 45 s without a recording so the green light isn't on all day.
-/// While recording, every frame goes through Vision face tracking and is kept as a grayscale copy
-/// of the face region, so letting go of the key leaves only the model to run.
+/// While recording, every frame is kept as a grayscale copy of the face region and goes through
+/// Vision face tracking (every 2nd or 3rd frame when Vision is slower than the camera, see
+/// FaceTrackingThrottle), so letting go of the key leaves only the model to run.
 final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     static let idleClose: TimeInterval = 45
     static let warmupFrames = 3  // the first frames are often black while exposure settles
@@ -68,6 +82,8 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
     private var session: AVCaptureSession?      // session queue only
     private var warmFrames = 0                  // video queue only
     private var tracker: FaceTracker?           // video queue only
+    private var throttle = FaceTrackingThrottle()  // video queue only
+    private var lastFace: FaceTracker.Observation?  // video queue only: the last tracked frame's, for the HUD
     private var lastThumbnailTime = -Double.infinity  // video queue only
 
     // MARK: recording (any thread)
@@ -192,7 +208,11 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
             session.addInput(input)
             let output = AVCaptureVideoDataOutput()
             output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-            output.alwaysDiscardsLateVideoFrames = true
+            // A frame that comes while the last one is still being handled (a slow Vision call)
+            // waits instead of being dropped: a dropped frame comes back as a repeat at 25 fps.
+            // FaceTrackingThrottle keeps the backlog short (late frames skip Vision until it
+            // drains), so this doesn't pile up frames or memory.
+            output.alwaysDiscardsLateVideoFrames = false
             output.setSampleBufferDelegate(self, queue: videoQueue)
             guard session.canAddOutput(output) else {
                 session.commitConfiguration()
@@ -210,6 +230,8 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
             videoQueue.async {
                 self.warmFrames = 0
                 self.lastThumbnailTime = -Double.infinity
+                self.throttle = FaceTrackingThrottle()
+                self.lastFace = nil
             }
             state.mutate { $0.output = ObjectIdentifier(output) }
             self.session = session
@@ -276,16 +298,34 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
 
     private func process(_ pixelBuffer: CVPixelBuffer, time: Double, into recording: Recording,
                          outputID: ObjectIdentifier) {
-        if tracker == nil { tracker = FaceTracker() }
-        let face = tracker?.detect(pixelBuffer)
+        let arrived = Camera.hostTime()
+        if recording.frameCount == 0 { throttle.newRecording() }
+        // Vision on every frame while it keeps up with the camera, else on every 2nd or 3rd. The
+        // frames in between keep their own pixels; MouthCrops interpolates their anchors, and
+        // they don't count as frames without a face.
+        let tracked = throttle.shouldTrack(time: time, now: arrived)
+        var face: FaceTracker.Observation?
+        var trackingSeconds: Double?
+        if tracked {
+            if tracker == nil { tracker = FaceTracker() }
+            face = tracker?.detect(pixelBuffer)
+            trackingSeconds = Camera.hostTime() - arrived
+            lastFace = face
+        }
+        defer {
+            let total = Camera.hostTime() - arrived
+            throttle.record(tracking: trackingSeconds, other: total - (trackingSeconds ?? 0))
+        }
 
         // Keep only the face (1.5 × the landmarks' box) at full resolution, plus its offset:
         // 720p detail without ~1 GB a minute of full frames. Gray as OpenCV's BGR2GRAY, bit-exact.
+        // Untracked frames reuse the last box.
         if let face { recording.faceBox = face.faceBox }
         guard let gray = GrayFrame(pixelBuffer: pixelBuffer, box: recording.faceBox) else { return }
         let appended = state.mutate { current in
             guard current.output == outputID, current.recording === recording else { return false }
-            recording.clip.append(time: time, frame: gray, anchors: face?.anchors, mouthOpen: face?.mouthOpen ?? 0)
+            recording.clip.append(time: time, frame: gray, anchors: face?.anchors, mouthOpen: face?.mouthOpen ?? 0,
+                                  tracked: tracked)
             return true
         }
         guard appended else { return }
@@ -303,9 +343,11 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
 
         // The HUD's mouth view, at most 15 fps and never more than one frame waiting on the main
         // thread: queuing every frame let the backlog delay the key handling in the Python app.
+        // Untracked frames show the lips of the last tracked one (a frame or two earlier).
         guard time - lastThumbnailTime >= Camera.thumbnailInterval - 0.005, !uiBusy.get() else { return }
         lastThumbnailTime = time
-        guard let frame = Camera.mouthFrame(pixelBuffer, lips: face?.lips, mouthOpen: face?.mouthOpen) else { return }
+        let shown = tracked ? face : lastFace
+        guard let frame = Camera.mouthFrame(pixelBuffer, lips: shown?.lips, mouthOpen: shown?.mouthOpen) else { return }
         uiBusy.set(true)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -315,6 +357,12 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
                 self.delegate?.camera(self, didProduce: frame)
             }
         }
+    }
+
+    /// Now on the host clock, which capture timestamps use (FaceTrackingThrottle only compares
+    /// the two up to a constant offset).
+    private static func hostTime() -> Double {
+        CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()))
     }
 
     private static func mouthFrame(_ pixelBuffer: CVPixelBuffer, lips: [SIMD2<Double>]?, mouthOpen: Double?) -> MouthFrame? {

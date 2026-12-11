@@ -5,7 +5,24 @@ contract in `native/DESIGN.md`, and holds `reference.py`, the beam search the Sw
 
 ## Contract changes
 
-No input, output or shape changes. Clarifications, all followed by `reference.py`:
+**The encoder takes fixed lengths** ("buckets", so the Neural Engine can run it; the old flexible
+T 8...1500 kept it on the CPU in practice):
+
+- in `frames` (1, 1, Tb, 88, 88), Tb enumerated: 32, 64, 96, 128, 160, 192, 224, 256, 320, 384,
+  448, 512, 640, 768, 1024, 1500 (`modules.ENCODER_BUCKETS`, Swift `EncoderBuckets.sizes`; the
+  default shape is 128). The clip's T normalised frames, then 0.0 up to the smallest bucket >= T.
+- new in `length` (1,) int32 = T. (A (1, Tb) mask input would be a second input with enumerated
+  shapes, which coremltools only allows from a macOS 15 / iOS 18 deployment target.)
+- out `ctc_logp` (1, Tb, V), `mem_kv` (12, 12, Tb, 64): the first T frames are the clip's, the rest is
+  padding; Swift cuts them back to T. The decoder and LM are unchanged (flexible, CPU) and get
+  `mem_kv` cut to T.
+- `modules.BucketedEncoderExport` masks the padding: padded keys get an attention score of exactly
+  -1e4 in every Conformer self-attention (weight exactly 0), and each Conformer depthwise
+  convolution's input is zeroed at padded frames (the zero padding it sees past the end of an
+  unpadded clip). Nothing else mixes frames: the front-end Conv3d pads with the same zeros a padded
+  frame holds, and everything else is per frame (BatchNorm in eval mode). See DESIGN.md.
+
+Clarifications, all followed by `reference.py`:
 
 - **maxlen = min(T, 512)**, not T: positions past 511 don't fit the decoder's position table (P is at
   most 512). Never reached in practice (sentences end after ~10-40 steps).
@@ -17,6 +34,10 @@ No input, output or shape changes. Clarifications, all followed by `reference.py
 - **Precision:** the encoder computes in float16 (Neural Engine / GPU); the decoder and LM compute
   in float32 (they run on the CPU). All inputs and outputs are float32 or int32.
 - **Minimum OS:** macOS 14 / iOS 17 (Core ML spec 8). Clips must have 8 to 1500 frames.
+- **Buckets:** steps of 32 frames (1.28 s) up to 256 (10 s), where almost every dictation falls
+  (at most 31 padded frames, at most 32% extra work from 4 s up), then +17-33% per step to the
+  60 s limit. 16 shapes: few enough to compile, and the 8 common ones are compiled ahead of the
+  first dictation by `LipReader.prewarm()`.
 
 Inside the models, invisible to Swift: 22 encoder LayerNorms whose inputs have outliers (up to
 ~1400 away from the mean) are computed on the input divided by a power of two, so float16 sums of
@@ -27,10 +48,10 @@ squares can't overflow (identical in float32); log-softmax is spelled out as
 
 | File | What |
 |---|---|
-| `modules.py` | PyTorch wrappers with the contract's inputs and outputs, sharing a loaded `LipReader`'s weights: `EncoderExport`, `DecoderStep`, `LMStep`. |
+| `modules.py` | PyTorch wrappers with the contract's inputs and outputs, sharing a loaded `LipReader`'s weights: `BucketedEncoderExport` (the exported encoder: padded clip + length), `EncoderExport` (the same unpadded, the reference it is checked against), `DecoderStep`, `LMStep`; the bucket list. |
 | `reference.py` | The beam search (numpy) over pluggable step functions, with the CTC prefix scorer. The spec for Swift. |
-| `export_coreml.py` | Traces the wrappers, checks each trace against eager at other shapes, converts to `.mlpackage` (int8 weights) and writes `tokens.txt`. |
-| `check_coreml.py` | macOS: runs `reference.py` on the Core ML models over the 38 benchmark sentences, reports WER and n-best parity, fails if WER is >0.5 points worse. `--backend torch`: the same on PyTorch (the acceptance test of `reference.py`). |
+| `export_coreml.py` | Traces the wrappers, checks each trace against eager at other shapes (and the bucketed encoder against the unpadded one), converts to `.mlpackage` (int8 weights) and writes `tokens.txt`. |
+| `check_coreml.py` | macOS: runs `reference.py` on the Core ML models over the 38 benchmark sentences, each clip padded to its bucket as the app does; reports WER, n-best parity and encoder time per bucket; fails if WER is >0.5 points worse. Encoder on `cpu_and_ne` by default, like the app. `--backend torch`: the same on PyTorch (the acceptance test of `reference.py`); add `--pad` for the bucketed encoder. |
 | `dump_bench.py` | Writes the benchmark sentences (raw crops) and the Python app's 5-best, for `check_coreml.py` and the Swift end-to-end check. |
 | `fixtures.py` | Small JSON fixtures for the Swift unit tests (CTC prefix scores, a toy beam search, tokens to text); format in its docstring. |
 | `requirements.txt` | Pinned export venv (torch 2.7.0, coremltools 9.0, numpy 1.26.4). |
@@ -50,6 +71,8 @@ uv run python native/export/dump_bench.py native/build/bench
 
 # reference.py == LipReader.beam_search on the same encoder output (any OS)
 uv run python native/export/check_coreml.py --backend torch
+# ... with the encoder output of the padded, masked encoder (the bucketed path)
+uv run python native/export/check_coreml.py --backend torch --pad
 
 # Swift test fixtures
 python native/export/fixtures.py native/LipflowKit/Tests/<...>/Fixtures

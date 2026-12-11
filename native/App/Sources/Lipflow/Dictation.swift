@@ -19,7 +19,8 @@ enum DictationOutcome {
 
 /// The lip reader and everything that runs on its queue: loading, live previews and the final read.
 /// One serial "model" queue, as in the Python app, so Core ML never runs two jobs at once and a
-/// preview can never overtake the final read.
+/// preview can never overtake the final read. AppController paces the previews (PreviewPacer) so
+/// one is rarely still running when the final read is queued.
 final class Dictation: @unchecked Sendable {
     static let cropBytes = 96 * 96
     /// The encoder takes 8 to 1500 frames (25 fps).
@@ -68,24 +69,29 @@ final class Dictation: @unchecked Sendable {
         }
     }
 
-    /// Greedy read of the recording so far, lowercased, or nil (stale, nothing yet, or an error).
-    func preview(session: Int, recording: Recording, _ done: @escaping @MainActor (String?) -> Void) {
+    /// Greedy read of the recording so far, lowercased, or nil (stale, nothing yet, or an error),
+    /// and the seconds it held the model queue when it ran the model (for PreviewPacer), else nil.
+    /// A preview queued before the key was released finds the session clock moved and returns at
+    /// once, so it never delays the final read.
+    func preview(session: Int, recording: Recording, _ done: @escaping @MainActor (String?, Double?) -> Void) {
         queue.async {
+            let start = ProcessInfo.processInfo.systemUptime
             var text: String?
+            var ranModel = false
             defer {
                 let result = text
-                onMain { done(result) }
+                let cost = ranModel ? ProcessInfo.processInfo.systemUptime - start : nil
+                onMain { done(result, cost) }
             }
             guard self.clock.current == session, let reader = self.reader else { return }
-            let snapshot = recording.clip.snapshot()
-            guard let crops = MouthCrops.make(times: snapshot.times, frames: snapshot.frames,
-                                              anchors: snapshot.anchors) else {
+            guard let crops = recording.mouthCrops() else {
                 text = "Can't see your face…"
                 return
             }
             let count = min(crops.count / Dictation.cropBytes, Dictation.maxFrames)
             guard count >= Dictation.minFrames, self.clock.current == session else { return }
             do {
+                ranModel = true
                 let encoded = try reader.encode(crops: crops, count: count)
                 let preview = reader.preview(encoded)
                 if self.clock.current == session, !preview.isEmpty {
@@ -120,9 +126,8 @@ final class Dictation: @unchecked Sendable {
             return .problem(title: "Still loading", advice: "The model is almost ready…")
         }
         do {
-            let snapshot = recording.clip.snapshot()
-            guard let crops = MouthCrops.make(times: snapshot.times, frames: snapshot.frames, anchors: snapshot.anchors)
-            else {
+            // Only the frames since the last preview (and a short tail) are new work here.
+            guard let crops = recording.mouthCrops() else {
                 return .problem(title: "Can't see your face", advice: "Face the camera with your mouth in view")
             }
             // 60 s at 25 fps is the encoder's limit; the 0.4 s tail after a 60 s recording is dropped.

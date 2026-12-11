@@ -5,10 +5,12 @@
 //   MODELS_DIR: LipflowEncoder / LipflowDecoder / LipflowLM (.mlmodelc or .mlpackage) + tokens.txt
 //   BENCH_DIR:  bench.json = [{"file", "frames", "text", "nbest"}] and the raw crops (frames x 96 x 96
 //               uint8) of each sentence
-// For each sentence: LipReader.encode -> read(nbest: 5). Prints top-1 against the reference and the
-// Python n-best, then the WER (as `lipflow/bench.py`), how many top-1 / full 5-best lists match
-// Python's, and the average encode / beam-search time. Exits 1 if the WER is more than 1.0 point
-// above the Python WER (from each sentence's nbest[0]).
+// After loading: LipReader.prewarm for the common encoder lengths (the time each bucket took the
+// first time). For each sentence: LipReader.encode -> read(nbest: 5). Prints top-1 against the
+// reference and the Python n-best, then the WER (as `lipflow/bench.py`), how many top-1 / full 5-best
+// lists match Python's, the average encode / beam-search time, and the encode time per bucket (the
+// encoder length each clip was padded to). Exits 1 if the WER is more than 1.0 point above the
+// Python WER (from each sentence's nbest[0]).
 import Foundation
 
 #if canImport(CoreML)
@@ -51,10 +53,20 @@ do {
 }
 print(String(format: "models ready in %.2f s (encoder on %@)", milliseconds(since: t0) / 1000,
              String(describing: reader.models.encoderUnits)))
+t0 = DispatchTime.now()
+do {
+    let warmed = try reader.prewarmNow()
+    let list = warmed.map { String(format: "%d: %.0f ms", $0.bucket, $0.milliseconds) }.joined(separator: ", ")
+    print(String(format: "prewarmed in %.2f s [%@]", milliseconds(since: t0) / 1000, list))
+} catch {
+    print("prewarm failed: \(error)")
+}
+print("encoder after prewarm on \(String(describing: reader.models.encoderUnits))")
 
 var swiftErrors = 0, pythonErrors = 0, words = 0
 var top1Same = 0, nbestSame = 0
 var encodeMs = 0.0, beamMs = 0.0
+var bucketMs: [Int: [Double]] = [:]  // encode times per encoder bucket
 for (i, item) in items.enumerated() {
     let crops: [UInt8]
     do {
@@ -68,7 +80,9 @@ for (i, item) in items.enumerated() {
     do {
         t0 = DispatchTime.now()
         let encoded = try reader.encode(crops: crops, count: item.frames)
-        encodeMs += milliseconds(since: t0)
+        let ms = milliseconds(since: t0)
+        encodeMs += ms
+        bucketMs[encoded.bucket, default: []].append(ms)
         t0 = DispatchTime.now()
         let nbest = try reader.read(encoded, nbest: 5)
         beamMs += milliseconds(since: t0)
@@ -83,7 +97,8 @@ for (i, item) in items.enumerated() {
         if sameTop { top1Same += 1 }
         if sameList { nbestSame += 1 }
         let tag = sameList ? "same 5-best" : (sameTop ? "same top-1" : "DIFFERS")
-        print(String(format: "[%2d/%d] %d/%d wrong (python %d)  %@", i + 1, items.count, e.errors, e.words, pe.errors, tag))
+        print(String(format: "[%2d/%d] %d/%d wrong (python %d)  %@  (%d frames -> bucket %d, encode %.0f ms)", i + 1,
+                     items.count, e.errors, e.words, pe.errors, tag, item.frames, encoded.bucket, ms))
         print("    swift:  \(top)")
         if !sameTop { print("    python: \(pyTop)") }
         print("    ref:    \(item.text)")
@@ -106,6 +121,11 @@ print("  top-1 same   \(top1Same)/\(items.count)")
 print("  5-best same  \(nbestSame)/\(items.count)")
 print(String(format: "  encode       %.0f ms per sentence", encodeMs / Double(n)))
 print(String(format: "  beam search  %.0f ms per sentence", beamMs / Double(n)))
+print("  encode per bucket:")
+for (bucket, times) in bucketMs.sorted(by: { $0.key < $1.key }) {
+    print(String(format: "    %4d frames: %2d clips, %.0f ms mean, %.0f ms first", bucket, times.count,
+                 times.reduce(0, +) / Double(times.count), times[0]))
+}
 if wer > pyWer + 1.0 {
     print(String(format: "FAIL: WER %.2f%% is more than 1 point above Python's %.2f%%", wer, pyWer))
     exit(1)

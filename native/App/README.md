@@ -34,13 +34,14 @@ on top of `native/LipflowKit` (Core ML models, Vision face tracking, beam search
 native/App/
   Package.swift                 executable product "Lipflow" (macOS 14+), depends on ../LipflowKit
   Sources/LipflowAppCore/       pure Swift, no AppKit: push-to-talk timing, cleanup rules and
-                                prompts, clip checks, pixel helpers, history/npy records
+                                prompts, clip checks, pixel helpers, history/npy records,
+                                preview pacing, the face-tracking throttle
   Sources/Lipflow/              the app
     LipflowApp.swift            @main, MenuBarExtra, app delegate, menu
     AppController.swift         wiring: start / stop / cancel, previews, final read, paste
     Hotkey.swift                CGEvent tap (Input Monitoring)
     Camera.swift                AVCaptureSession, Vision anchors, gray face crops, HUD thumbnails
-    Dictation.swift             the model queue: load, preview every 0.45 s, final read
+    Dictation.swift             the model queue: load, paced previews, final read
     Cleaner.swift               Apple Intelligence, Claude over HTTPS, Keychain, offline rules
     HUD.swift                   the floating panel (NSPanel + SwiftUI)
     Paster.swift                clipboard + ⌘V, then restore the clipboard (Accessibility)

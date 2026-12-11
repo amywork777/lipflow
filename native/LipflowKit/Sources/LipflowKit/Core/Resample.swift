@@ -13,17 +13,43 @@ public enum Resample {
     public static func indices(times: [Double], count: Int? = nil) -> [Int] {
         let n = count ?? times.count
         guard n > 0, !times.isEmpty else { return [] }
-        let start = times[0], stop = times[times.count - 1] + 1e-9, step = 1.0 / modelFPS
-        let length = max(0, Int(((stop - start) / step).rounded(.up)))
-        guard length > 0 else { return [] }
-        let delta = (start + step) - start  // numpy DOUBLE_fill
+        let length = gridLength(times)
         var out: [Int] = []
         out.reserveCapacity(length)
         for i in 0..<length {
-            let g = i == 0 ? start : (i == 1 ? start + step : start + Double(i) * delta)
-            out.append(min(lowerBound(times, g), n - 1))
+            out.append(min(lowerBound(times, gridTime(i, start: times[0])), n - 1))
         }
         return out
+    }
+
+    /// How many leading entries of `indices(times:)` stay the same however many frames are
+    /// appended later (with times that don't go backwards). The grid only depends on `times[0]`
+    /// and grows at the end, and a grid time at or before the last frame finds the same frame
+    /// once more frames follow. So that is every entry, except a last grid time that falls after
+    /// the last frame (by less than the 1e-9 numpy's `arange` stop adds): it is clamped to the
+    /// last frame for now and moves to the next frame once one arrives.
+    public static func settledCount(times: [Double]) -> Int {
+        let length = gridLength(times)
+        guard length > 0 else { return 0 }
+        return gridTime(length - 1, start: times[0]) <= times[times.count - 1] ? length : length - 1
+    }
+
+    /// `len(arange(t[0], t[-1] + 1e-9, 1/25))`: `ceil((stop - start) / step)`.
+    static func gridLength(_ times: [Double]) -> Int {
+        guard let start = times.first, let last = times.last else { return 0 }
+        let stop = last + 1e-9, step = 1.0 / modelFPS
+        return max(0, Int(((stop - start) / step).rounded(.up)))
+    }
+
+    /// The i-th grid time of numpy's `arange(start, …, 1/25)`: `start`, `start + step`, then
+    /// `start + i * delta` with `delta = (start + step) - start` (DOUBLE_fill).
+    static func gridTime(_ i: Int, start: Double) -> Double {
+        let step = 1.0 / modelFPS
+        switch i {
+        case 0: return start
+        case 1: return start + step
+        default: return start + Double(i) * ((start + step) - start)
+        }
     }
 
     /// numpy `searchsorted(a, v, side="left")` on a sorted array.

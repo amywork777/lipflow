@@ -5,15 +5,19 @@ Usage (repo root):
     python native/export/dump_bench.py native/build/bench        # once, in the app's env
     python native/export/check_coreml.py [--models native/build/models] [--bench native/build/bench]
 
-Prints, per sentence and in total: WER against the reference transcripts, and how many top-1 /
-whole 5-best lists equal the PyTorch app's (`nbest` in bench.json, from LipReader.beam_search).
-Exits 1 if the WER is more than 0.5 points worse than the PyTorch app's on the same sentences
-(26.29% on the stock benchmark).
+Each clip goes through the encoder the way the app sends it: zero-padded to the smallest of the
+model's enumerated lengths (its buckets) that holds it, with its real length, and the outputs cut back
+to that length. Prints, per sentence and in total: WER against the reference transcripts, how many
+top-1 / whole 5-best lists equal the PyTorch app's (`nbest` in bench.json, from
+LipReader.beam_search), and the encoder time per bucket. Exits 1 if the WER is more than 0.5 points
+worse than the PyTorch app's on the same sentences (26.29% on the stock benchmark).
 
 `--backend torch` runs the same search with the eager PyTorch wrappers (modules.py) on
 LipReader.encode's output instead, and also compares with LipReader.beam_search run live on that
-same encoder output: the acceptance test of reference.py (any 5-best difference exits 1). Needs the
-app's env, works on any OS.
+same encoder output: the acceptance test of reference.py (any 5-best difference exits 1). With
+`--pad`, the encoder output comes from modules.BucketedEncoderExport on the clip padded to its bucket
+instead (still compared with LipReader.beam_search on the unpadded clip): the proof that masked
+padding doesn't change the n-best. Needs the app's env, works on any OS.
 """
 from __future__ import annotations
 
@@ -68,12 +72,19 @@ def frames_of(rois: np.ndarray) -> np.ndarray:
     return ((x - np.float32(_MEAN)) / np.float32(_STD))[None, None].astype(np.float32)
 
 
+def pad_to(frames: np.ndarray, bucket: int) -> np.ndarray:
+    """(1, 1, T, 88, 88) -> (1, 1, bucket, 88, 88), zero frames after T (modules.pad_frames)."""
+    out = np.zeros(frames.shape[:2] + (bucket,) + frames.shape[3:], np.float32)
+    out[:, :, :frames.shape[2]] = frames
+    return out
+
+
 class CoreMLSteps:
     """reference.py step functions backed by the three .mlpackages."""
 
     UNITS = {"all": "ALL", "cpu_and_gpu": "CPU_AND_GPU", "cpu_only": "CPU_ONLY", "cpu_and_ne": "CPU_AND_NE"}
 
-    def __init__(self, models: str, encoder_units: str = "all"):
+    def __init__(self, models: str, encoder_units: str = "cpu_and_ne"):
         import coremltools as ct
         cu = getattr(ct.ComputeUnit, self.UNITS[encoder_units])
         t0 = time.perf_counter()
@@ -82,10 +93,26 @@ class CoreMLSteps:
                                      compute_units=ct.ComputeUnit.CPU_ONLY)
         self.lm = ct.models.MLModel(os.path.join(models, "LipflowLM.mlpackage"), compute_units=ct.ComputeUnit.CPU_ONLY)
         print(f"loaded the Core ML models in {time.perf_counter() - t0:.1f} s (encoder on {encoder_units})")
+        # The encoder's enumerated input lengths, read from the model itself
+        frames = next(i for i in self.enc.get_spec().description.input if i.name == "frames")
+        self.buckets = sorted(int(s.shape[2]) for s in frames.type.multiArrayType.enumeratedShapes.shapes)
+        if not self.buckets:
+            raise SystemExit("LipflowEncoder has no enumerated input lengths: re-export it (export_coreml.py)")
+        print(f"encoder buckets: {', '.join(map(str, self.buckets))}")
+        self.bucket_times: "dict[int, list[float]]" = {}
 
     def encode(self, frames: np.ndarray):
-        out = self.enc.predict({"frames": frames})
-        return np.asarray(out["ctc_logp"], np.float32)[0], np.asarray(out["mem_kv"], np.float32)
+        """(1, 1, T, 88, 88) -> ctc_logp (T, V), mem_kv (12, 12, T, 64): padded to the smallest bucket
+        >= T, with length T, and cut back to T (what LipReader.encode does in Swift)."""
+        t = frames.shape[2]
+        bucket = next(b for b in self.buckets if b >= t)
+        t0 = time.perf_counter()
+        out = self.enc.predict({"frames": pad_to(frames, bucket), "length": np.array([t], np.int32)})
+        self.bucket_times.setdefault(bucket, []).append(time.perf_counter() - t0)
+        ctc_logp = np.asarray(out["ctc_logp"], np.float32)
+        mem_kv = np.asarray(out["mem_kv"], np.float32)
+        assert ctc_logp.shape[1] == bucket and mem_kv.shape[2] == bucket, (ctc_logp.shape, mem_kv.shape, bucket)
+        return np.ascontiguousarray(ctc_logp[0, :t]), np.ascontiguousarray(mem_kv[:, :, :t])
 
     def steps(self, mem_kv: np.ndarray):
         def decoder(token, pos, self_kv, self_mask):
@@ -134,7 +161,10 @@ def main():
     ap.add_argument("--bench", default=os.path.join(ROOT, "native", "build", "bench"),
                     help="folder written by dump_bench.py")
     ap.add_argument("--backend", choices=("coreml", "torch"), default="coreml")
-    ap.add_argument("--encoder-units", choices=tuple(CoreMLSteps.UNITS), default="all")
+    ap.add_argument("--encoder-units", choices=tuple(CoreMLSteps.UNITS), default="cpu_and_ne",
+                    help="the app's default is cpu_and_ne (Neural Engine where Core ML can, else CPU)")
+    ap.add_argument("--pad", action="store_true",
+                    help="--backend torch: encode with the bucketed (padded, masked) PyTorch encoder")
     ap.add_argument("--limit", type=int, default=0, help="only the first N sentences")
     args = ap.parse_args()
 
@@ -148,7 +178,8 @@ def main():
         import modules
         reader = modules.load_reader()
         tokens = reader.token_list
-        backend = modules.TorchSteps(*modules.build(reader))
+        backend = modules.TorchSteps(*modules.build(reader),
+                                     bucketed=modules.BucketedEncoderExport(reader.model).eval() if args.pad else None)
     else:
         backend = CoreMLSteps(args.models, args.encoder_units)
 
@@ -158,7 +189,10 @@ def main():
         t = time.perf_counter()
         if reader is not None:
             enc = reader.encode(it["rois"])           # LipReader's own encoder output
-            ctc_logp, mem_kv = backend.heads(enc)
+            if args.pad:                              # the padded clip through the masked encoder
+                ctc_logp, mem_kv = backend.encode_padded(modules.frames_of(it["rois"]).numpy())
+            else:
+                ctc_logp, mem_kv = backend.heads(enc)
         else:
             ctc_logp, mem_kv = backend.encode(frames_of(it["rois"]))
         t_enc += time.perf_counter() - t
@@ -187,6 +221,9 @@ def main():
     print(f"  WER {wer:.2%}  (PyTorch app on the same sentences: {ref_wer:.2%}; stock benchmark {EXPECTED_WER:.2%})")
     print(f"  top-1 equal to the PyTorch app: {top1}/{len(items)}, whole 5-best equal: {five}/{len(items)}")
     print(f"  encoder {t_enc:.1f} s, beam search {t_beam:.1f} s")
+    for b, ts in sorted(getattr(backend, "bucket_times", {}).items()):
+        print(f"    bucket {b:4d}: {len(ts):2d} clips, encoder {1000 * np.mean(ts):.0f} ms mean "
+              f"(first {1000 * ts[0]:.0f} ms)")
     ok = wer <= ref_wer + TOLERANCE
     if reader is not None:
         print(f"  reference.py == LipReader.beam_search on the same encoder output: {live}/{len(items)}")
