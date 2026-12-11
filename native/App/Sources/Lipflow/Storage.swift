@@ -10,6 +10,9 @@ enum PrefKey {
     static let onboarded = "onboarded"
     static let askedInputMonitoring = "askedInputMonitoring"
     static let askedAccessibility = "askedAccessibility"
+    static let shareUsage = "shareUsage"
+    static let usageNoticeShown = "usageNoticeShown"
+    static let lastVersion = "lastVersion"
 }
 
 /// Settings in UserDefaults. SwiftUI views bind the same keys with @AppStorage; everything else
@@ -27,6 +30,8 @@ enum Prefs {
             PrefKey.onboarded: false,
             PrefKey.askedInputMonitoring: false,
             PrefKey.askedAccessibility: false,
+            PrefKey.shareUsage: true,
+            PrefKey.usageNoticeShown: false,
         ])
     }
 
@@ -57,6 +62,21 @@ enum Prefs {
     static var askedAccessibility: Bool {
         get { defaults.bool(forKey: PrefKey.askedAccessibility) }
         set { defaults.set(newValue, forKey: PrefKey.askedAccessibility) }
+    }
+
+    /// Share anonymous usage counts (Settings, and Turn off on the setup's last page).
+    static var shareUsage: Bool { defaults.bool(forKey: PrefKey.shareUsage) }
+
+    /// The setup's last page, which says what is counted, has been shown. Nothing is sent before.
+    static var usageNoticeShown: Bool {
+        get { defaults.bool(forKey: PrefKey.usageNoticeShown) }
+        set { defaults.set(newValue, forKey: PrefKey.usageNoticeShown) }
+    }
+
+    /// The version that ran last, for `app.updated`.
+    static var lastVersion: String? {
+        get { defaults.string(forKey: PrefKey.lastVersion) }
+        set { defaults.set(newValue, forKey: PrefKey.lastVersion) }
     }
 }
 

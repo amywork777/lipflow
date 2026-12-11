@@ -60,10 +60,74 @@ func waitFor<T: Sendable>(timeout: Double, _ operation: @escaping @Sendable () a
     return result.get()
 }
 
+/// Colours. Lipflow pink is the app's tint: the main buttons, switches and links, the page icons
+/// and the live meter. Each shade is picked for contrast (WCAG): white button text on the fill is
+/// 4.7:1 (light) and 4.5:1 (dark), pink text on the window 4.7:1 (light) and 5.6:1 (dark), and
+/// the button against the window at least 3:1. Status colours are the system ones.
+/// The bundled lip-reading model's terms, shown in onboarding, About and the README.
+enum ModelLicense {
+    static let notice = "Lip-reading model by Auto-AVSR, licensed for non-commercial research use only."
+    static let url = URL(string: "https://github.com/amywork777/lipflow/blob/main/THIRD_PARTY_NOTICES")!
+    /// One line for setup, with a "License" link.
+    static var short: AttributedString {
+        let line = "Model licensed for non-commercial research use only."
+        return (try? AttributedString(markdown: "\(line) [License](\(url.absoluteString))")) ?? AttributedString(line)
+    }
+}
+
 enum Palette {
-    static let accent = Color(red: 1.0, green: 0.33, blue: 0.45)  // lip pink
-    static let green = Color(red: 0.30, green: 0.85, blue: 0.55)
-    static let amber = Color(red: 1.0, green: 0.72, blue: 0.25)
+    static let accent = dynamic(light: (0.78, 0.13, 0.32), dark: (1.00, 0.47, 0.60))
+    static let buttonFill = dynamic(light: (0.84, 0.19, 0.36), dark: (0.85, 0.21, 0.38))
+    static let buttonPressed = dynamic(light: (0.74, 0.14, 0.31), dark: (0.76, 0.16, 0.33))
+    static let green = Color.green
+    static let amber = Color.orange
+
+    private static func dynamic(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let c = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
+    }
+}
+
+/// Flat buttons for setup: a plain fill with no gloss or gradient, the main one in Lipflow pink
+/// with white text, the other in a neutral fill. 32 pt tall, like a large system button.
+struct FlatButtonStyle: ButtonStyle {
+    var prominent = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return configuration.label
+            .font(.body.weight(.medium))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, Space.s)
+            .frame(minHeight: 32)
+            .background(fill(pressed: configuration.isPressed), in: shape)
+            .contentShape(shape)
+    }
+
+    private var foreground: AnyShapeStyle {
+        if !isEnabled { return AnyShapeStyle(.tertiary) }
+        return prominent ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary)
+    }
+
+    private func fill(pressed: Bool) -> AnyShapeStyle {
+        if !isEnabled { return AnyShapeStyle(.quinary) }
+        if prominent { return AnyShapeStyle(pressed ? Palette.buttonPressed : Palette.buttonFill) }
+        return AnyShapeStyle(Color.primary.opacity(pressed ? 0.14 : 0.08))
+    }
+}
+
+/// The spacing system: an 8 pt grid (4 pt for the tightest pairs).
+enum Space {
+    static let xxs: CGFloat = 4
+    static let xs: CGFloat = 8
+    static let s: CGFloat = 16
+    static let m: CGFloat = 24
+    static let l: CGFloat = 32
+    static let xl: CGFloat = 40
+    static let xxl: CGFloat = 48
 }
 
 /// A regular window hosting a SwiftUI view (onboarding, settings). A menu-bar app has no main
@@ -73,16 +137,21 @@ final class AppWindow: NSObject, NSWindowDelegate {
     let window: NSWindow
     var onClose: (() -> Void)?
 
-    init<Content: View>(title: String, size: NSSize, content: Content) {
+    /// `showsTitle`: a regular title bar (Settings). Without it the content runs under a transparent
+    /// title bar (setup).
+    init<Content: View>(title: String, size: NSSize, showsTitle: Bool = false, content: Content) {
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                          styleMask: [.titled, .closable, .fullSizeContentView],
+                          styleMask: showsTitle ? [.titled, .closable, .miniaturizable]
+                              : [.titled, .closable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         super.init()
         window.contentViewController = NSHostingController(rootView: content)
         window.title = title
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isMovableByWindowBackground = true
+        if !showsTitle {
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.isMovableByWindowBackground = true
+        }
         window.isReleasedWhenClosed = false
         window.setContentSize(size)
         window.delegate = self

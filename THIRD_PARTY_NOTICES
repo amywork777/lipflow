@@ -1,0 +1,45 @@
+Lipflow third-party notices
+===========================
+
+Lipflow itself is MIT licensed (see LICENSE). The Mac app also contains the things below,
+which keep their own licenses and terms.
+
+
+1. Lip-reading model (non-commercial research use only)
+--------------------------------------------------------
+
+The lip-reading model in Lipflow.app (Contents/Resources/Models: LipflowEncoder, LipflowDecoder,
+LipflowLM, tokens.txt) is converted to Core ML from the pre-trained Auto-AVSR models:
+
+  - Visual speech recognition model trained on LRS3 ("LRS3_V_WER19.1")
+  - Subword language model ("lm_en_subword")
+
+  Auto-AVSR by Pingchuan Ma, Alexandros Haliassos, Adriana Fernandez-Lopez, Honglie Chen,
+  Stavros Petridis and Maja Pantic: https://github.com/mpc001/auto_avsr
+  Weights as mirrored by Amanvir Parhar on Hugging Face:
+    https://huggingface.co/Amanvir/LRS3_V_WER19.1
+    https://huggingface.co/Amanvir/lm_en_subword
+
+Lipflow converted these weights to Core ML and compressed them to 8 bits. That changes their
+format, not their terms.
+
+Auto-AVSR's code is Apache 2.0, and its README says the pre-trained models "may have their own
+licenses or terms and conditions derived from the dataset used for training". The visual model is
+trained on LRS3-TED (Afouras, Chung and Zisserman), which is offered for research purposes:
+https://mmai.io/datasets/lip_reading/
+
+So the model is licensed for non-commercial research use only. Do not use Lipflow's model, or
+anything built from it, commercially.
+
+
+2. Code adapted from other projects
+-----------------------------------
+
+  - Auto-AVSR / Visual_Speech_Recognition_for_Multiple_Languages, Pingchuan Ma et al.,
+    Imperial College London (Apache License 2.0): the mouth-crop preprocessing and mean face
+    reference used by LipflowKit.
+  - ESPnet, Johns Hopkins University and ESPnet contributors (Apache License 2.0): the CTC
+    prefix scoring and beam search that LipflowKit ports to Swift.
+  - Chaplin by Amanvir Parhar (MIT License): the original "type what you mouth" idea.
+
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0

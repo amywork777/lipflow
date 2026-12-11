@@ -5,7 +5,8 @@ import SwiftUI
 /// Settings: push-to-talk key, camera, cleanup (+ Claude key), launch at login, live words, kept
 /// clips, run setup again. Port of `lipflow/settings_window.py` without the training section.
 struct SettingsView: View {
-    static let size = NSSize(width: 520, height: 600)
+    /// Fits the content: no empty band under the last section.
+    static var size: NSSize { NSSize(width: 480, height: UsageReporter.available ? 736 : 640) }
 
     @ObservedObject var controller: AppController
     @AppStorage(PrefKey.ptt) private var keyRaw = PTTKey.rightOption.rawValue
@@ -13,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(PrefKey.cleanup) private var cleanupRaw = CleanupChoice.automatic.rawValue
     @AppStorage(PrefKey.showLiveWords) private var showLiveWords = true
     @AppStorage(PrefKey.saveClips) private var saveClips = false
+    @AppStorage(PrefKey.shareUsage) private var shareUsage = true
     @State private var launchAtLogin = false
     @State private var cameras: [CameraInfo] = []
     @State private var keyField = ""
@@ -46,50 +48,69 @@ struct SettingsView: View {
                 }
                 LabeledContent("In use", value: Cleaner.summary(for: cleanup))
                 if hasClaudeKey {
-                    HStack {
-                        Label("Claude API key saved in your Keychain", systemImage: "key.fill")
-                        Spacer()
-                        Button("Remove") {
-                            ClaudeKey.remove()
-                            hasClaudeKey = false
-                            keyMessage = ""
+                    LabeledContent("Claude API key") {
+                        HStack(spacing: Space.xs) {
+                            Label("Saved in Keychain", systemImage: "key.fill")
+                                .foregroundStyle(.secondary)
+                            Button("Remove") {
+                                ClaudeKey.remove()
+                                hasClaudeKey = false
+                                keyMessage = ""
+                            }
                         }
                     }
                 } else {
-                    HStack {
-                        SecureField("Claude API key (optional)", text: $keyField)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit(saveKey)
-                        Button("Save", action: saveKey)
-                            .disabled(keyField.trimmingCharacters(in: .whitespaces).isEmpty)
+                    LabeledContent("Claude API key") {
+                        HStack(spacing: Space.xs) {
+                            SecureField("Claude API key", text: $keyField, prompt: Text("Optional"))
+                                .labelsHidden()
+                                .frame(width: 168)
+                                .onSubmit(saveKey)
+                            Button("Save", action: saveKey)
+                                .disabled(keyField.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
                     }
                 }
                 if !keyMessage.isEmpty {
-                    Text(keyMessage).font(.caption).foregroundStyle(Palette.amber)
+                    Text(keyMessage).font(.callout).foregroundStyle(Palette.amber)
                 }
             } header: {
-                Text("Text cleanup")
+                Text("Text Cleanup")
             } footer: {
-                Text("Apple Intelligence runs on this Mac. With Claude, only the lip reader's guesses (text, never "
-                     + "video) are sent to Anthropic. Off uses offline rules.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                SectionNote("Apple Intelligence runs on this Mac. With Claude, only the lip reader's guesses "
+                            + "(text, never video) are sent to Anthropic. Off uses offline rules.")
             }
 
             Section("General") {
                 Toggle("Open Lipflow when you log in", isOn: $launchAtLogin)
-                Toggle("Keep my last 100 clips on this Mac (to measure accuracy)", isOn: $saveClips)
-                HStack {
-                    Button("Edit custom words…") { controller.openWords() }
-                    Button("Open data folder") { controller.openDataFolder() }
-                    Spacer()
-                    Button("Run setup again") { controller.resetOnboarding() }
+                Toggle("Keep my last 100 clips on this Mac", isOn: $saveClips)
+                LabeledContent("Custom words") {
+                    Button("Edit…") { controller.openWords() }
+                }
+                LabeledContent("Your data") {
+                    Button("Show in Finder") { controller.openDataFolder() }
+                }
+                LabeledContent("Setup") {
+                    Button("Run Setup Again") { controller.resetOnboarding() }
+                }
+            }
+            if UsageReporter.available {
+                Section {
+                    Toggle("Share usage data", isOn: $shareUsage)
+                } footer: {
+                    SectionNote(UsageNotice.long)
                 }
             }
         }
         .formStyle(.grouped)
+        .toggleStyle(.switch)
+        .tint(Palette.accent)
         .frame(width: Self.size.width, height: Self.size.height)
+        .onChange(of: shareUsage) {
+            if !shareUsage { UsageReporter.shared.turnedOff() }
+        }
         .onAppear {
+            if UsageReporter.available { Prefs.usageNoticeShown = true }
             cameras = Camera.list()
             launchAtLogin = LaunchAtLogin.isEnabled
             hasClaudeKey = ClaudeKey.isSet
@@ -119,5 +140,20 @@ struct SettingsView: View {
         } else {
             keyMessage = "Couldn't save the key to your Keychain."
         }
+    }
+}
+
+/// A note under a Settings section, left-aligned like the system's.
+private struct SectionNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

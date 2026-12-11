@@ -60,10 +60,15 @@ private struct MenuContent: View {
 
     var body: some View {
         Text(controller.statusLine)
-        Text("Hold \(key.shortName) to dictate · double-tap for hands-free")
+        Text("Hold \(key.shortName) to dictate")
         if !onboarded {
-            Button("Finish setting up…") { controller.showOnboarding(at: .welcome) }
+            Button("Finish Setting Up…") { controller.showOnboarding(at: .welcome) }
         }
+        Divider()
+        Button("Copy Last Dictation") { controller.copyLast() }
+            .disabled(controller.lastOutput.isEmpty)
+        Button("Open History") { controller.openHistory() }
+        Button("Edit Custom Words…") { controller.openWords() }
         Divider()
         Picker(selection: $cleanupRaw) {
             ForEach(CleanupChoice.allCases) { choice in
@@ -73,10 +78,7 @@ private struct MenuContent: View {
             Text("Cleanup: \(Cleaner.summary(for: cleanup))")
         }
         Divider()
-        Button("Copy last dictation") { controller.copyLast() }
-            .disabled(controller.lastOutput.isEmpty)
-        Button("Open history") { controller.openHistory() }
-        Button("Edit custom words…") { controller.openWords() }
+        Button("About Lipflow") { controller.showAbout() }
         Button("Settings…") { controller.showSettings() }
             .keyboardShortcut(",", modifiers: .command)
         Divider()

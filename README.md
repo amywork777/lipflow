@@ -13,7 +13,49 @@ Everything runs locally on your Mac, Windows PC, or Linux. An optional LLM pass 
                      live preview: greedy CTC every 0.45 s while you talk
 ```
 
-## Setup
+## Mac app (download)
+
+The easiest way on a Mac: a native app with no Python and no setup script. Needs macOS 14 or
+later on Apple Silicon.
+
+1. Download `Lipflow.dmg` from the [Releases](https://github.com/amywork777/lipflow/releases) page.
+2. Open it and drag Lipflow to Applications.
+3. Open Lipflow and allow Camera, Input Monitoring and Accessibility when it asks.
+4. Hold Right Option, mouth your words, let go.
+
+The app includes the lip-reading model, converted from the pre-trained
+[Auto-AVSR](https://github.com/mpc001/auto_avsr) LRS3 models. The model is licensed for
+non-commercial research use only; see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) (also inside
+the app, and linked from onboarding and the About window).
+
+The native app doesn't have face training, whisper mode or Wispr import yet; the Python app
+below does. Building it yourself: see [native/App/README.md](native/App/README.md).
+
+### Usage data
+
+The Mac app counts how it gets used, anonymously, so we can see what works. It never sends the
+words you dictate, camera frames or mouth crops, file names or window titles. Nothing is sent
+before setup's last page has told you, and **Share anonymous usage counts** there or
+**Settings → Share usage data** turns it off and deletes what was sent. `DO_NOT_TRACK=1` turns it
+off for the whole Mac, and a CI run (`CI` set) sends nothing. A build sends nothing unless it was
+made with the receiver's address, so a copy you build yourself sends nothing. The Python app sends
+no usage data.
+
+Counts go under a random install id to Lipflow's own receiver, [`infra/usage`](infra/usage/README.md),
+which refuses anything outside this list. This is every event the app can send
+([`Usage.swift`](native/App/Sources/LipflowAppCore/Usage.swift)):
+
+- `app.launched`, and `app.updated` with the old and new version
+- `dictation.started`, `dictation.cancelled`: held or hands-free
+- `dictation.completed`: held or hands-free, how long, how many frames and words (a count), how
+  long reading took, which cleanup ran (Apple, Claude or the offline rules), pasted or copied
+- `dictation.failed`: why, as one word (too short, no face, no lip movement, nothing read, camera)
+- `app.error`: where (the models or the camera) and one word for what
+
+With each batch go the app's version, the chip type and a random id per event. The receiver adds
+the country the request came from and keeps no address.
+
+## Setup (Python app)
 
 Needs a Mac on macOS 13 or later (macOS 26 for the Liquid Glass look), and about 2 GB of disk.
 Intel Macs work too, with [a few differences](#intel-macs).
@@ -288,5 +330,6 @@ The LRS3-trained weights are for non-commercial research use.
 ## License
 
 MIT, see [LICENSE](LICENSE). Bundled third-party code keeps its own license, listed in
-[NOTICE](NOTICE). The model weights that setup.sh downloads come from the LRS3 dataset, which is
-for non-commercial research use only.
+[NOTICE](NOTICE). The lip-reading model (downloaded by setup.sh, and bundled in the Mac app) is
+trained on the LRS3 dataset and is licensed for non-commercial research use only; see
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).

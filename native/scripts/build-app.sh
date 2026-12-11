@@ -15,9 +15,13 @@
 #   LIPFLOW_BUILD      build number; default the number of commits
 #   DEVELOPER_ID_APP   codesign identity, e.g. "Developer ID Application: Name (TEAMID)".
 #                      Unset: ad-hoc signature (runs on this Mac; Gatekeeper blocks it elsewhere).
+#   NOTARY_PROFILE     notarytool keychain profile (made once with `xcrun notarytool
+#                      store-credentials`): notarize and staple the DMG. Used on a Mac.
 #   NOTARY_KEY_ID, NOTARY_ISSUER_ID, NOTARY_KEY_PATH
-#                      App Store Connect API key (.p8 path): notarize and staple the DMG.
+#                      App Store Connect API key (.p8 path): notarize and staple the DMG (CI).
 #   DIST_DIR           output folder (default: <repo>/dist)
+#   LIPFLOW_USAGE_URL  Lipflow's usage receiver (infra/usage), e.g. https://lipflow-usage.vercel.app.
+#                      Unset: the app sends no usage counts at all.
 #
 # Output: dist/Lipflow.app and dist/Lipflow.dmg (the DMG is always made).
 set -euo pipefail
@@ -87,6 +91,13 @@ cp "$RES_SRC/Info.plist" "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 "$PLIST_BUDDY" -c "Set :CFBundleShortVersionString $SHORT_VERSION" "$APP/Contents/Info.plist"
 "$PLIST_BUDDY" -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
+if [[ -n "${LIPFLOW_USAGE_URL:-}" ]]; then
+  [[ "$LIPFLOW_USAGE_URL" == https://* ]] || die "LIPFLOW_USAGE_URL must be an https:// address"
+  "$PLIST_BUDDY" -c "Add :LipflowUsageURL string $LIPFLOW_USAGE_URL" "$APP/Contents/Info.plist"
+  echo "Usage counts go to $LIPFLOW_USAGE_URL"
+else
+  echo "No LIPFLOW_USAGE_URL: this build sends no usage counts"
+fi
 # SwiftPM resource bundles, if a dependency ships any.
 # VERIFY: Bundle.module finds them under Contents/Resources (LipflowKit loads its models from the app).
 for bundle in "$BIN_DIR"/*.bundle; do
@@ -109,6 +120,8 @@ for name in LipflowEncoder LipflowDecoder LipflowLM; do
 done
 [[ -f "$MODELS/tokens.txt" ]] || die "missing tokens.txt in $MODELS"
 cp "$MODELS/tokens.txt" "$MODELS_OUT/"
+# The model is non-commercial research use only; its terms travel with the app.
+cp "$REPO/THIRD_PARTY_NOTICES" "$REPO/LICENSE" "$APP/Contents/Resources/"
 du -sh "$MODELS_OUT"
 
 # -- icon ---------------------------------------------------------------------------------------
@@ -158,20 +171,66 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 # -- DMG ----------------------------------------------------------------------------------------
 step "Creating $DMG"
 STAGE="$WORK/dmg"
-mkdir -p "$STAGE"
+mkdir -p "$STAGE/.background"
 ditto "$APP" "$STAGE/Lipflow.app"
 ln -s /Applications "$STAGE/Applications"
+# The window: a background saying what to do, Lipflow on the left, Applications on the right.
+swift "$SCRIPT_DIR/make-dmg-background.swift" "$WORK/bg.png" "$WORK/bg@2x.png" >/dev/null
+tiffutil -cathidpicheck "$WORK/bg.png" "$WORK/bg@2x.png" -out "$STAGE/.background/background.tiff" >/dev/null 2>&1
+RW="$WORK/rw.dmg"
+hdiutil create -volname "Lipflow" -srcfolder "$STAGE" -ov -format UDRW -fs HFS+ "$RW" >/dev/null
+MOUNT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk -F'\t' '/\/Volumes\//{print $NF}')"
+[[ -d "$MOUNT" ]] || die "could not mount the DMG to lay it out"
+VOLUME="$(basename "$MOUNT")"
+# Finder writes the window's layout (.DS_Store). It needs Automation permission for Finder the
+# first time; without it, or on a timeout, the DMG keeps Finder's default layout.
+if perl -e 'alarm 90; exec @ARGV' osascript >/dev/null <<APPLESCRIPT
+tell application "Finder"
+  tell disk "$VOLUME"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set the bounds of container window to {200, 120, 840, 548}
+    set viewOptions to the icon view options of container window
+    set arrangement of viewOptions to not arranged
+    set icon size of viewOptions to 128
+    set text size of viewOptions to 13
+    set background picture of viewOptions to file ".background:background.tiff"
+    set position of item "Lipflow.app" of container window to {160, 200}
+    set position of item "Applications" of container window to {480, 200}
+    close
+    open
+    update without registering applications
+    delay 2
+    close
+  end tell
+end tell
+APPLESCRIPT
+then
+  echo "Laid out the DMG window"
+else
+  echo "(could not lay out the DMG window with Finder: it opens with Finder's default layout)"
+fi
+chmod -Rf go-w "$MOUNT" || true
+sync
+hdiutil detach "$MOUNT" -quiet || hdiutil detach "$MOUNT" -force -quiet
 rm -f "$DMG"
-hdiutil create -volname "Lipflow" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
 if [[ -n "${DEVELOPER_ID_APP:-}" ]]; then
   codesign --force --timestamp --sign "$DEVELOPER_ID_APP" "$DMG"
 fi
 
 # -- notarize -----------------------------------------------------------------------------------
-if [[ -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" && -n "${NOTARY_KEY_PATH:-}" ]]; then
-  [[ -n "${DEVELOPER_ID_APP:-}" ]] || die "notarizing needs a Developer ID signature: set DEVELOPER_ID_APP"
+NOTARY_AUTH=()
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+  NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE")
+elif [[ -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" && -n "${NOTARY_KEY_PATH:-}" ]]; then
   [[ -f "$NOTARY_KEY_PATH" ]] || die "NOTARY_KEY_PATH is not a file: $NOTARY_KEY_PATH"
   NOTARY_AUTH=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+fi
+if [[ ${#NOTARY_AUTH[@]} -gt 0 ]]; then
+  [[ -n "${DEVELOPER_ID_APP:-}" ]] || die "notarizing needs a Developer ID signature: set DEVELOPER_ID_APP"
   step "Notarizing (usually a few minutes)"
   RESULT="$WORK/notary.json"
   xcrun notarytool submit "$DMG" "${NOTARY_AUTH[@]}" --wait --output-format json >"$RESULT" || true
@@ -190,7 +249,7 @@ if [[ -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" && -n "${NOTARY_KEY_
   xcrun stapler validate "$DMG"
 else
   echo
-  echo "(not notarized: set NOTARY_KEY_ID, NOTARY_ISSUER_ID and NOTARY_KEY_PATH to notarize)"
+  echo "(not notarized: set NOTARY_PROFILE, or NOTARY_KEY_ID + NOTARY_ISSUER_ID + NOTARY_KEY_PATH, to notarize)"
 fi
 
 step "Done"

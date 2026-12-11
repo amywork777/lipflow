@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": false
+  },
+  "framework": null,
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/v1"
+    },
+    {
+      "source": "/v1/(.*)",
+      "destination": "/api/v1"
+    }
+  ]
+}
