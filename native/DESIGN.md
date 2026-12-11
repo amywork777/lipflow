@@ -171,7 +171,10 @@ CPU: B from 1 to 16; P from 1 to 512 (enough for the longest output).
   time on two threads (`BeamSearch.Config.concurrentScorers`): they read the same tokens and their
   own caches, so the result is identical. On the CI runner nearly all of the beam search's time is
   inside these two predictions (decoder 207 ms, LM 214 ms, the rest 14 ms per sentence, about 10 ms
-  per call), so overlapping them is the one large lever left on the CPU side.
+  per call), so overlapping them is the one large lever left on the CPU side. Measured there: the
+  beam search went from 457 to 265 ms per sentence; each call got slightly slower (decoder 9.5 to
+  11 ms, LM 10.1 to 10.6 ms) from the two sharing the VM's cores. `lipflow-bench` prints the two
+  steps' wall time together as "both".
 
 ## Beam search (ESPnet `BatchBeamSearch` as configured in `lipflow/vsr.py`)
 

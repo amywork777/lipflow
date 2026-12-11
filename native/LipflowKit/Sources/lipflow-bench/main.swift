@@ -8,9 +8,10 @@
 // After loading: LipReader.prewarm for the common encoder lengths (the time each bucket took the
 // first time). For each sentence: LipReader.encode -> read(nbest: 5). Prints top-1 against the
 // reference and the Python n-best, then the WER (as `lipflow/bench.py`), how many top-1 / full 5-best
-// lists match Python's, the average encode / beam-search time (split into the decoder, the LM and the
-// rest), and the encode time per bucket (the encoder length each clip was padded to). Exits 1 if the
-// WER is more than 1.0 point above the Python WER (from each sentence's nbest[0]).
+// lists match Python's, the average encode / beam-search time (split into the decoder, the LM, their
+// wall time together, and the rest), and the encode time per bucket (the encoder length each clip was
+// padded to). Exits 1 if the WER is more than 1.0 point above the Python WER (from each sentence's
+// nbest[0]).
 import Foundation
 
 #if canImport(CoreML)
@@ -80,7 +81,7 @@ var swiftErrors = 0, pythonErrors = 0, words = 0
 var top1Same = 0, nbestSame = 0
 var encodeMs = 0.0, beamMs = 0.0
 var bucketMs: [Int: [Double]] = [:]  // encode times per encoder bucket
-var beamParts = (decStep: 0.0, decPredict: 0.0, decCalls: 0, lmStep: 0.0, lmPredict: 0.0, lmCalls: 0, other: 0.0)
+var beamParts = (decStep: 0.0, decPredict: 0.0, decCalls: 0, lmStep: 0.0, lmPredict: 0.0, lmCalls: 0, scorers: 0.0, other: 0.0)
 for (i, item) in items.enumerated() {
     let crops: [UInt8]
     do {
@@ -105,6 +106,7 @@ for (i, item) in items.enumerated() {
             beamParts.decCalls += p.decoder.calls
             beamParts.lmStep += p.lm.stepSeconds; beamParts.lmPredict += p.lm.predictSeconds
             beamParts.lmCalls += p.lm.calls
+            beamParts.scorers += p.scorerSeconds
             beamParts.other += p.otherSeconds
         }
 
@@ -149,6 +151,8 @@ print(String(format: "    decoder    %.0f ms (%.0f ms in Core ML, %.1f calls, %.
 print(String(format: "    LM         %.0f ms (%.0f ms in Core ML, %.1f calls, %.1f ms per call)",
              perSentence(beamParts.lmStep), perSentence(beamParts.lmPredict), Double(beamParts.lmCalls) / Double(n),
              beamParts.lmStep * 1000 / Double(max(beamParts.lmCalls, 1))))
+print(String(format: "    both       %.0f ms of wall time (the decoder and the LM run side by side)",
+             perSentence(beamParts.scorers)))
 print(String(format: "    the rest   %.0f ms (CTC prefix scoring, top-k, caches)", perSentence(beamParts.other)))
 print("  encode per bucket:")
 for (bucket, times) in bucketMs.sorted(by: { $0.key < $1.key }) {

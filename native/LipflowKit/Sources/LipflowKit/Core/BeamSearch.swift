@@ -97,6 +97,9 @@ public final class BeamSearch {
     public let lm: (any StepModel)?
     public let vocab: Int, sos: Int, eos: Int, blank: Int
     public var config: Config
+    /// Wall time the last `search` spent in the decoder's and LM's steps, together: with
+    /// `concurrentScorers` less than the sum of their own times (lipflow-bench's breakdown).
+    public private(set) var scorerSeconds = 0.0
 
     public init(decoder: any StepModel, lm: (any StepModel)?, vocab: Int, sos: Int, eos: Int, blank: Int = 0,
                 config: Config = Config()) {
@@ -131,12 +134,14 @@ public final class BeamSearch {
         var decCache = decoder.emptyCache()
         var lmCache = useLM ? lm!.emptyCache() : nil
         var ended: [Hypothesis] = []
+        scorerSeconds = 0
 
         for i in 0..<maxlen {
             let B = running.count
             let tokens = running.map { Int32($0.hyp.yseq[$0.hyp.yseq.count - 1]) }
             let position = running[0].hyp.yseq.count - 1
             let dec: StepOutput, lmOut: StepOutput?
+            let scorersStart = DispatchTime.now().uptimeNanoseconds
             if useLM && config.concurrentScorers {
                 let lmIn = lmCache!, decIn = decCache
                 (dec, lmOut) = try Self.concurrently(
@@ -146,6 +151,7 @@ public final class BeamSearch {
                 dec = try decoder.step(tokens: tokens, position: position, cache: decCache)
                 lmOut = useLM ? try lm!.step(tokens: tokens, position: position, cache: lmCache!) : nil
             }
+            scorerSeconds += Double(DispatchTime.now().uptimeNanoseconds - scorersStart) / 1e9
             precondition(dec.logp.count == B * V, "decoder logp must be B x V")
             if let lmOut { precondition(lmOut.logp.count == B * V, "LM logp must be B x V") }
 

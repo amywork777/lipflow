@@ -118,7 +118,7 @@ public final class LipReader {
         let start = DispatchTime.now()
         let hyps = try search.search(ctcLogp: e.ctcLogp, frames: e.frames, nbest: max(nbest, 1))
         lastProfile = BeamProfile(seconds: Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9,
-                                  decoder: decoder.timing, lm: lm.timing)
+                                  decoder: decoder.timing, lm: lm.timing, scorerSeconds: search.scorerSeconds)
         return hyps
     }
 
@@ -126,12 +126,14 @@ public final class LipReader {
     public private(set) var lastProfile: BeamProfile?
 }
 
-/// A beam search's time: in the decoder's and LM's steps (and of that, inside Core ML), and the
-/// rest (CTC prefix scoring, top-k, cache bookkeeping).
+/// A beam search's time: in the decoder's and LM's steps (and of that, inside Core ML), the wall
+/// time of those steps together (they run side by side), and the rest (CTC prefix scoring, top-k,
+/// cache bookkeeping).
 public struct BeamProfile {
     public var seconds: Double
     public var decoder: StepTiming
     public var lm: StepTiming
-    public var otherSeconds: Double { seconds - decoder.stepSeconds - lm.stepSeconds }
+    public var scorerSeconds: Double
+    public var otherSeconds: Double { seconds - scorerSeconds }
 }
 #endif
