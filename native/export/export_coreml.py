@@ -1,13 +1,16 @@
 """Convert modules.py's wrappers to Core ML: LipflowEncoder / LipflowDecoder / LipflowLM .mlpackage
-(ML Program, flexible shapes, int8 weights), plus tokens.txt. The contract is native/DESIGN.md.
+(ML Program, int8 weights), plus tokens.txt. The contract is native/DESIGN.md.
 
 Usage (repo root, a venv from native/export/requirements.txt; runs on macOS or Linux):
     python native/export/export_coreml.py [--out native/build/models] [--only encoder,decoder,lm]
 
 Each wrapper is traced with torch.jit.trace and the trace is checked against the eager wrapper at
-other shapes (the flexible dimensions must not have been frozen) before conversion. Shapes:
-T 8...1500 frames, B 1...16 hypotheses, P 1...512 cached positions. Compute precision: float16 for
-the encoder (Neural Engine / GPU), float32 for the decoder and LM (they run on the CPU, where
+other shapes (the flexible dimensions must not have been frozen) before conversion; the bucketed
+encoder is also checked against the unpadded one on padded clips. Shapes: the encoder takes one of
+modules.ENCODER_BUCKETS frames (enumerated shapes, which the Neural Engine can run) plus the clip's
+real length; the decoder and LM stay flexible: T 8...1500 frames of encoder memory, B 1...16
+hypotheses, P 1...512 cached positions. Compute precision: float16 for
+the encoder (Neural Engine), float32 for the decoder and LM (they run on the CPU, where
 float32 keeps the beam search's scores close to PyTorch's). Weights: int8, per-channel symmetric
 linear quantization of every weight with >= 2048 elements.
 
@@ -92,7 +95,7 @@ def tokens(b, seed=0):
     return torch.randint(1, modules.V, (b, 1), generator=torch.Generator().manual_seed(seed), dtype=torch.int32)
 
 
-def convert(traced, inputs, outputs, precision, quantize, out_path, description, docs):
+def convert(traced, inputs, outputs, precision, quantize, out_path, description, docs, metadata=None):
     import coremltools as ct
     import coremltools.optimize.coreml as cto
 
@@ -117,6 +120,8 @@ def convert(traced, inputs, outputs, precision, quantize, out_path, description,
     ml.user_defined_metadata["contract"] = "native/DESIGN.md"
     ml.user_defined_metadata["precision"] = precision
     ml.user_defined_metadata["weights"] = "int8" if quantize else precision
+    for k, v in (metadata or {}).items():
+        ml.user_defined_metadata[k] = v
     for t in inputs:
         ml.input_description[t.name] = docs[t.name]
     for t in outputs:
@@ -126,21 +131,54 @@ def convert(traced, inputs, outputs, precision, quantize, out_path, description,
     return dir_mb(out_path)
 
 
-def export_encoder(enc, args):
+def padded_case(t, bucket, seed):
+    """Random normalised frames of a t-frame clip, as the bucketed encoder's inputs (frames, length)."""
+    frames = torch.randn(1, 1, t, 88, 88, generator=torch.Generator().manual_seed(seed)).numpy()
+    x, length = modules.pad_frames(frames, bucket)
+    return torch.from_numpy(x), torch.from_numpy(length)
+
+
+def check_padding(bucketed, plain, cases, tol):
+    """The first T rows of the bucketed encoder on a padded clip against the unpadded encoder on the
+    clip itself: equal up to float summation order, or the masking leaks."""
+    worst = 0.0
+    with torch.inference_mode():
+        for frames, length in cases:
+            t = int(length[0])
+            want = plain(frames[:, :, :t])
+            got = bucketed(frames, length)
+            d = max_diff(want, (got[0][:, :t], got[1][:, :, :t]))
+            worst = max(worst, d)
+            print(f"  padded {t} -> {frames.shape[2]} frames vs unpadded: max |diff| {d:.2e}")
+    if not worst <= tol:
+        raise SystemExit(f"the padded encoder differs from the unpadded one by {worst} (> {tol})")
+
+
+def export_encoder(enc, plain, args):
     import coremltools as ct
     print("encoder")
-    ex = (torch.randn(1, 1, 75, 88, 88, generator=torch.Generator().manual_seed(0)),)
-    others = [(torch.randn(1, 1, t, 88, 88, generator=torch.Generator().manual_seed(t)),) for t in (8, 33, 160)]
+    ex = padded_case(100, modules.DEFAULT_BUCKET, 0)
+    others = [padded_case(8, 32, 8), padded_case(33, 64, 33), padded_case(160, 160, 160), padded_case(150, 256, 1)]
     traced = trace_checked(enc, ex, others, tol=1e-3)
-    T = ct.RangeDim(lower_bound=8, upper_bound=T_MAX, default=75, symbol="T")
-    return convert(
-        traced, [ct.TensorType(name="frames", shape=(1, 1, T, 88, 88), dtype=np.float32)],
+    check_padding(enc, plain, [ex] + others, tol=1e-3)
+    frames = ct.EnumeratedShapes(shapes=[(1, 1, b, 88, 88) for b in modules.ENCODER_BUCKETS],
+                                 default=(1, 1, modules.DEFAULT_BUCKET, 88, 88))
+    buckets = ", ".join(map(str, modules.ENCODER_BUCKETS))
+    ml_path = os.path.join(args.out, NAMES["encoder"] + ".mlpackage")
+    size = convert(
+        traced, [ct.TensorType(name="frames", shape=frames, dtype=np.float32),
+                 ct.TensorType(name="length", shape=(1,), dtype=np.int32)],
         [ct.TensorType(name="ctc_logp", dtype=np.float32), ct.TensorType(name="mem_kv", dtype=np.float32)],
-        args.encoder_precision, args.quantize, os.path.join(args.out, NAMES["encoder"] + ".mlpackage"),
+        args.encoder_precision, args.quantize, ml_path,
         "Lipflow lip-reading encoder: mouth crops -> CTC log-probabilities and decoder cross-attention keys/values",
-        {"frames": "(1, 1, T, 88, 88) mouth crops, centre 88x88 of 96x96, (x/255 - 0.421) / 0.165",
-         "ctc_logp": "(1, T, 5049) CTC log-softmax (blank 0, eos 5048)",
-         "mem_kv": "(12, 12, T, 64) decoder src-attention keys/values: axis 0 = 2*layer + (0 K, 1 V), axis 1 head"})
+        {"frames": f"(1, 1, Tb, 88, 88) mouth crops, centre 88x88 of 96x96, (x/255 - 0.421) / 0.165, then 0.0 "
+                   f"from frame `length` on. Tb is one of {buckets}: the smallest >= the clip's length",
+         "length": "(1,) the clip's real number of frames T, 8 <= T <= Tb; the frames after it are masked",
+         "ctc_logp": "(1, Tb, 5049) CTC log-softmax (blank 0, eos 5048); only the first T rows are the clip's",
+         "mem_kv": "(12, 12, Tb, 64) decoder src-attention keys/values: axis 0 = 2*layer + (0 K, 1 V), axis 1 head; "
+                   "only the first T along axis 2 are the clip's"},
+        metadata={"buckets": buckets})
+    return size
 
 
 def export_decoder(dec, args):
@@ -229,7 +267,8 @@ def main():
     enc, dec, lm = modules.build(reader)
     sizes = {}
     if "encoder" in only:
-        sizes["encoder"] = export_encoder(enc, args)
+        bucketed = modules.BucketedEncoderExport(reader.model).eval()
+        sizes["encoder"] = export_encoder(bucketed, enc, args)
     if "decoder" in only:
         sizes["decoder"] = export_decoder(dec, args)
     if "lm" in only:

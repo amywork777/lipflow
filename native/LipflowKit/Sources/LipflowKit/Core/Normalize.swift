@@ -14,6 +14,16 @@ public enum Normalize {
         return out
     }
 
+    /// The encoder's padded input: `count` crops as above, then 0.0 up to `frames` frames, as
+    /// `frames * 88 * 88` values written through `store(index, value)`. 0.0 in the normalised input is
+    /// the encoder's own zero padding (see `EncoderBuckets`).
+    public static func fill(_ crops: [UInt8], count: Int, paddedTo frames: Int, side: Int = MouthCrops.crop,
+                            store: (Int, Float) -> Void) {
+        precondition(frames >= count, "the padded length is shorter than the clip")
+        fill(crops, count: count, side: side, store: store)
+        for k in (count * size * size)..<(frames * size * size) { store(k, 0) }
+    }
+
     /// The same, written through `store(index, value)` (e.g. straight into a Core ML buffer).
     public static func fill(_ crops: [UInt8], count: Int, side: Int = MouthCrops.crop, store: (Int, Float) -> Void) {
         precondition(crops.count >= count * side * side, "crops holds fewer than count frames")

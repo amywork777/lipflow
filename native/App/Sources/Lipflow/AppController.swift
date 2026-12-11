@@ -44,7 +44,7 @@ final class AppController: ObservableObject {
     private var started = false
     private var handsFree = false
     private var pendingStop: Int?
-    private var previewBusy = false
+    private var pacer = PreviewPacer()
     private var previewTimer: Timer?
     private var hotkeyRetry: Timer?
     private var lastPasteAt: Date?
@@ -210,6 +210,7 @@ final class AppController: ObservableObject {
         let token = clock.bump()
         pendingStop = token
         isListening = false
+        pacer.release()  // no preview may start during the tail: the final read comes next
         hud.show(.reading, "Reading your lips", recording.frameCount > 0 ? hud.text : "")
         if tryIt != nil { tryIt = .reading(hud.text) }
         // Keep filming a moment: the last word needs the frames after it.
@@ -229,6 +230,7 @@ final class AppController: ObservableObject {
     private func cancelDictation(silent: Bool, countAs reason: String? = nil) {
         pendingStop = nil
         isListening = false
+        pacer.release()
         clock.bump()
         handsFree = false
         if camera.stopRecording() != nil {
@@ -248,19 +250,25 @@ final class AppController: ObservableObject {
 
     // MARK: previews
 
-    /// Every 0.45 s while you hold the key: greedy read of the clip so far into the HUD. One
-    /// preview at a time; stale ones are dropped by the session clock.
+    /// How often the preview timer checks the camera startup and whether a preview is due.
+    static let previewTick = 0.05
+
+    /// While you hold the key: greedy reads of the clip so far into the HUD, every 0.45 s, or
+    /// less often when the model is slow (PreviewPacer: at least twice the last preview's model
+    /// time apart), so the final read rarely waits behind one. One preview at a time, none after
+    /// release; stale ones are dropped by the session clock.
     private func startPreviews(session: Int, recording: Recording) {
         previewTimer?.invalidate()
+        pacer = PreviewPacer()
         var startup = CameraStartup(now: ProcessInfo.processInfo.systemUptime)
-        previewTimer = repeatingTimer(every: ClipCheck.previewEvery) { [weak self] timer in
+        previewTimer = repeatingTimer(every: AppController.previewTick) { [weak self] timer in
             guard let self, self.clock.current == session else {
                 timer.invalidate()
                 return
             }
             let frames = recording.frameCount
-            switch startup.check(frames: frames, error: self.camera.error,
-                                 now: ProcessInfo.processInfo.systemUptime) {
+            let now = ProcessInfo.processInfo.systemUptime
+            switch startup.check(frames: frames, error: self.camera.error, now: now) {
             case .wait:
                 return
             case .restart:
@@ -279,13 +287,13 @@ final class AppController: ObservableObject {
             case .ready:
                 break
             }
-            guard Prefs.showLiveWords || self.tryIt != nil, !self.previewBusy,
-                  frames >= ClipCheck.previewMinFrames else { return }
-            self.previewBusy = true
-            self.dictation.preview(session: session, recording: recording) { [weak self] text in
-                guard let self else { return }
-                self.previewBusy = false
-                guard let text, self.clock.current == session else { return }
+            guard Prefs.showLiveWords || self.tryIt != nil, frames >= ClipCheck.previewMinFrames,
+                  self.pacer.begin(at: now) else { return }
+            self.dictation.preview(session: session, recording: recording) { [weak self] text, cost in
+                // A newer dictation has its own pacer: leave it alone.
+                guard let self, self.clock.current == session else { return }
+                self.pacer.finished(cost: cost)
+                guard let text else { return }
                 self.hud.setText(text)
                 if self.tryIt != nil { self.tryIt = .listening(text) }
             }

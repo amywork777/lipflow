@@ -45,6 +45,34 @@ LM_LAYERS = 16
 MAX_FRAMES = 1500   # T upper bound (60 s at 25 fps): size of the encoder's relative-position table
 MAX_LEN = 512       # P upper bound; the decoder's position table has MAX_LEN rows (positions 0..511)
 MASK_PAD = -1e4     # self_mask value of a padding slot
+MIN_FRAMES = 8      # T lower bound
+
+# The encoder's enumerated input lengths (frames at 25 fps). A clip of T frames is zero-padded to the
+# smallest bucket >= T and the model masks the padding (BucketedEncoderExport), so the Neural Engine
+# gets a fixed shape. Steps of 32 frames (1.28 s) up to 256 (10 s), where almost every dictation
+# falls, so a clip there pays at most 31 padded frames; then about +20% per step up to the 60 s limit.
+ENCODER_BUCKETS = (32, 64, 96, 128, 160, 192, 224, 256, 320, 384, 448, 512, 640, 768, 1024, 1500)
+DEFAULT_BUCKET = 128   # the model's default shape (~5 s, the commonest length on the benchmark)
+KEY_PAD = -1e4         # attention score of a padded key (exp underflows to exactly 0, fp16-safe)
+
+
+def bucket_for(t: int) -> int:
+    """The smallest encoder bucket >= t frames."""
+    if not MIN_FRAMES <= t <= MAX_FRAMES:
+        raise ValueError(f"the encoder takes {MIN_FRAMES} to {MAX_FRAMES} frames, got {t}")
+    return next(b for b in ENCODER_BUCKETS if b >= t)
+
+
+def pad_frames(frames: np.ndarray, bucket: "int | None" = None) -> "tuple[np.ndarray, np.ndarray]":
+    """(1, 1, T, 88, 88) normalised frames -> the encoder's inputs for its bucket: frames zero-padded
+    to (1, 1, Tb, 88, 88) and length (1,) int32 = T. Zero is the 3D convolution's own padding value
+    in the normalised input, so padded frames are exactly what the unpadded model sees past the end."""
+    t = frames.shape[2]
+    tb = bucket_for(t) if bucket is None else bucket
+    assert tb >= t, (t, tb)
+    out = np.zeros(frames.shape[:2] + (tb,) + frames.shape[3:], np.float32)
+    out[:, :, :t] = frames
+    return out, np.array([t], np.int32)
 
 
 # Power-of-two pre-scales for the encoder LayerNorms whose inputs have large outliers (see
@@ -227,6 +255,76 @@ class EncoderExport(nn.Module):
         return self.heads(self.encode(frames))
 
 
+def _rel_attention(attn, h, pos, key_scale, key_bias):
+    """RelPositionMultiHeadedAttention.forward(h, h, h, pos, None) with padded keys masked out.
+
+    Scores are (ac + bd) * key_scale + key_bias: for a real key key_scale = 1/sqrt(d_k) = 1/8 and
+    key_bias = 0, the same number as ESPnet's (ac + bd) / 8 (a power of two: exact); for a padded key
+    key_scale = 0 and key_bias = KEY_PAD, so its score is exactly -1e4, its softmax weight exactly 0,
+    and it adds exactly 0 to every query's output. Relative positions only depend on query - key, so
+    the bd terms of real pairs are the same whatever the padded length."""
+    q, k, v = attn.forward_qkv(h, h, h)                                    # (1, H, Tb, d_k)
+    q = q.transpose(1, 2)                                                  # (1, Tb, H, d_k)
+    p = attn.linear_pos(pos).view(1, -1, attn.h, attn.d_k).transpose(1, 2)  # (1, H, 2Tb-1, d_k)
+    ac = torch.matmul((q + attn.pos_bias_u).transpose(1, 2), k.transpose(-2, -1))
+    bd = attn.rel_shift(torch.matmul((q + attn.pos_bias_v).transpose(1, 2), p.transpose(-2, -1)))
+    scores = (ac + bd) * key_scale + key_bias                              # (1, H, Tb, Tb)
+    x = torch.matmul(torch.softmax(scores, dim=-1), v)                     # (1, H, Tb, d_k)
+    return attn.linear_out(x.transpose(1, 2).reshape(1, -1, attn.h * attn.d_k))
+
+
+def _conv_module(m, x, keep):
+    """ConvolutionModule.forward with the depthwise convolution's input zeroed at padded frames:
+    exactly the zero padding the unpadded convolution sees past the end. keep (1, 1, Tb)."""
+    x = F.glu(m.pointwise_cov1(x.transpose(1, 2)), dim=1) * keep          # (1, D, Tb)
+    x = m.activation(m.norm(m.depthwise_conv(x)))
+    return m.pointwise_cov2(x).transpose(1, 2)
+
+
+class BucketedEncoderExport(EncoderExport):
+    """frames (1, 1, Tb, 88, 88), length (1,) int32 -> ctc_logp (1, Tb, V), mem_kv (12, 12, Tb, 64).
+
+    The encoder on a clip of `length` frames zero-padded to Tb frames (one of ENCODER_BUCKETS), with
+    the padding masked so the first `length` rows of both outputs are EncoderExport's outputs on the
+    unpadded clip (up to float summation order). Rows from `length` on are padding: finite, meaningless.
+
+    What mixes frames, and why padding can't leak into real frames:
+    - front-end Conv3d (temporal kernel 5, zero padding 2): padded frames are 0.0 in the normalised
+      input, the same zeros it pads with. Everything else in the front end (BatchNorm in eval mode,
+      Swish, the (1, 3, 3) max-pool, the per-frame 2D ResNet) works frame by frame.
+    - Conformer self-attention: padded keys are masked (`_rel_attention`). Relative-position terms
+      depend on query - key only.
+    - Conformer depthwise Conv1d (kernel 31): its input is zeroed at padded frames (`_conv_module`).
+    - Everything else (feed-forwards, LayerNorms, BatchNorm in eval mode, the heads) is per frame.
+    Padded frames are never reset: a zero vector would make LayerNorm divide 0 by sqrt(eps) with an
+    eps (1e-12) that float16 rounds to 0.
+    """
+
+    def __init__(self, model, ln_scales: "dict[str, float] | None" = None, max_frames: int = MAX_FRAMES):
+        super().__init__(model, ln_scales, max_frames)
+        self.register_buffer("frame_index", torch.arange(max_frames, dtype=torch.float32), persistent=False)
+
+    def encode_masked(self, frames, length):
+        """(1, 1, Tb, 88, 88), (1,) int -> (1, Tb, D)."""
+        x = self.input_linear(self.frontend(frames)) * self.xscale
+        t = x.shape[1]
+        pos = self.rel_pe[:, self.centre - t + 1:self.centre + t]
+        valid = (self.frame_index[:t] < length.to(torch.float32)).to(x.dtype)   # (Tb,) 1 real, 0 padding
+        keep = valid.reshape(1, 1, t)
+        key_scale = (valid * (1.0 / math.sqrt(D_K))).reshape(1, 1, 1, t)
+        key_bias = ((valid - 1.0) * -KEY_PAD).reshape(1, 1, 1, t)
+        for b in self.blocks:
+            x = x + b.ff_scale * b.feed_forward_macaron(self._ln(b.norm_ff_macaron, x))
+            x = x + _rel_attention(b.self_attn, self._ln(b.norm_mha, x), pos, key_scale, key_bias)
+            x = x + _conv_module(b.conv_module, self._ln(b.norm_conv, x), keep)
+            x = x + b.ff_scale * b.feed_forward(self._ln(b.norm_ff, x))
+            x = self._ln(b.norm_final, x)
+        return self._ln(self.after_norm, x)
+
+    def forward(self, frames, length):
+        return self.heads(self.encode_masked(frames, length))
+
+
 class DecoderStep(nn.Module):
     """One step of the attention decoder for B hypotheses (Decoder.forward_step)."""
 
@@ -303,14 +401,24 @@ def frames_of(rois: np.ndarray) -> torch.Tensor:
 class TorchSteps:
     """reference.py step functions backed by the eager PyTorch wrappers (numpy in, numpy out)."""
 
-    def __init__(self, encoder: EncoderExport, decoder: DecoderStep, lm: LMStep):
-        self.encoder, self.decoder, self.lm = encoder, decoder, lm
+    def __init__(self, encoder: EncoderExport, decoder: DecoderStep, lm: LMStep,
+                 bucketed: "BucketedEncoderExport | None" = None):
+        self.encoder, self.decoder, self.lm, self.bucketed = encoder, decoder, lm, bucketed
 
     @torch.inference_mode()
     def encode(self, frames: np.ndarray):
         """(1, 1, T, 88, 88) -> ctc_logp (T, V), mem_kv (12, 12, T, 64), as numpy."""
         ctc_logp, mem_kv = self.encoder(torch.from_numpy(frames))
         return ctc_logp[0].numpy(), mem_kv.numpy()
+
+    @torch.inference_mode()
+    def encode_padded(self, frames: np.ndarray, bucket: "int | None" = None):
+        """The same through the bucketed encoder, as the app runs it: padded to `bucket` (default the
+        smallest that fits), then cut back to T."""
+        t = frames.shape[2]
+        x, length = pad_frames(frames, bucket)
+        ctc_logp, mem_kv = self.bucketed(torch.from_numpy(x), torch.from_numpy(length))
+        return ctc_logp[0, :t].contiguous().numpy(), mem_kv[:, :, :t].contiguous().numpy()
 
     @torch.inference_mode()
     def heads(self, enc: torch.Tensor):

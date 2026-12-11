@@ -10,14 +10,26 @@ public final class CoreMLModels {
     public static let lmName = "LipflowLM"
 
     public let folder: URL
-    public private(set) var encoder: MLModel
     public let decoder: MLModel
     public let lm: MLModel
-    public private(set) var encoderUnits: MLComputeUnits
 
-    // The flexible-shape encoder can abort inside MPSGraph on GPU-enabled configurations.
-    // A Swift catch cannot recover from SIGABRT. Keep the ANE eligible without enabling Metal.
+    /// The encoder model. Its predictions are serialised (`encoderLock`): `encode` and `prewarm`
+    /// may be called from different threads.
+    public var encoder: MLModel { encoderLock.withLock { _encoder } }
+    /// The encoder's compute units (`.cpuOnly` after a fallback).
+    public var encoderUnits: MLComputeUnits { encoderLock.withLock { _encoderUnits } }
+
+    // The encoder takes enumerated lengths (EncoderBuckets), so the Neural Engine can run it. The
+    // old flexible-length encoder aborted inside MPSGraph on GPU-enabled configurations, and a
+    // Swift catch cannot recover from SIGABRT: keep the Neural Engine eligible without enabling Metal.
     public static let defaultEncoderUnits: MLComputeUnits = .cpuAndNeuralEngine
+
+    private var _encoder: MLModel
+    private var _encoderUnits: MLComputeUnits
+    private let encoderLock = NSLock()
+    private var warmBuckets = Set<Int>()   // buckets the encoder has run at (guarded by encoderLock)
+    private let waitingLock = NSLock()
+    private var waitingEncodes = 0         // real encodes waiting for or holding encoderLock
 
     private static let log = Logger(subsystem: "com.lipflow", category: "CoreML")
 
@@ -28,8 +40,8 @@ public final class CoreMLModels {
         let loaded = try Self.withCPUFallback(from: encoderUnits) { units in
             (try Self.load(Self.encoderName, in: folder, units: units), units)
         }
-        encoder = loaded.0
-        self.encoderUnits = loaded.1
+        _encoder = loaded.0
+        _encoderUnits = loaded.1
         decoder = try Self.load(Self.decoderName, in: folder, units: .cpuOnly)
         lm = try Self.load(Self.lmName, in: folder, units: .cpuOnly)
     }
@@ -45,8 +57,13 @@ public final class CoreMLModels {
 
     /// Reload the encoder on different compute units.
     public func reloadEncoder(units: MLComputeUnits) throws {
-        encoder = try CoreMLModels.load(CoreMLModels.encoderName, in: folder, units: units)
-        encoderUnits = units
+        try encoderLock.withLock { try reloadEncoderLocked(units: units) }
+    }
+
+    private func reloadEncoderLocked(units: MLComputeUnits) throws {
+        _encoder = try CoreMLModels.load(CoreMLModels.encoderName, in: folder, units: units)
+        _encoderUnits = units
+        warmBuckets.removeAll()
     }
 
     /// The compiled model's URL: `<name>.mlmodelc` if present, else `<name>.mlpackage` / `.mlmodel`
@@ -81,40 +98,91 @@ public final class CoreMLModels {
     // MARK: - Encoder
 
     /// The encoder's outputs for `count` 96x96 crops: CTC log-probabilities (`count x V`) and the
-    /// decoder's cross-attention keys/values `mem_kv` (12, 12, T, 64), copied contiguous.
-    public func encode(crops: [UInt8], count: Int) throws -> (ctcLogp: [Float], vocab: Int, memKV: MLMultiArray) {
-        let side = Normalize.size
-        let frames = try MultiArray.filledFloat32(shape: [1, 1, count, side, side], fill: { store in
-            Normalize.fill(crops, count: count, store: store)
-        })
-        let input = try MLDictionaryFeatureProvider(dictionary: ["frames": MLFeatureValue(multiArray: frames)])
-        return try Self.withCPUFallback(from: encoderUnits) { units in
-            if units != encoderUnits { try reloadEncoder(units: units) }
-            return try predictEncoder(input, count: count)
+    /// decoder's cross-attention keys/values `mem_kv` (12, 12, count, 64), contiguous, plus the bucket
+    /// the clip was padded to. The model runs at that bucket (`EncoderBuckets`): the crops are
+    /// normalised and padded with 0.0, `length` = count masks the padding, and the outputs are cut
+    /// back to `count` frames in one copy each.
+    public func encode(crops: [UInt8], count: Int) throws -> (ctcLogp: [Float], vocab: Int, memKV: MLMultiArray, bucket: Int) {
+        guard let bucket = EncoderBuckets.bucket(for: count) else {
+            throw LipflowError.badInput("the encoder takes \(EncoderBuckets.minFrames) to \(EncoderBuckets.maxFrames) frames, got \(count)")
+        }
+        let input = try Self.encoderInput(crops: crops, count: count, length: count, bucket: bucket)
+        waitingLock.withLock { waitingEncodes += 1 }
+        defer { waitingLock.withLock { waitingEncodes -= 1 } }
+        let out = try encoderLock.withLock {
+            try predictLocked(input, bucket: bucket) { try Self.encoderOutputs($0, count: count, bucket: bucket) }
+        }
+        return (out.ctcLogp, out.vocab, out.memKV, bucket)
+    }
+
+    /// Runs the encoder once at `bucket` (on zero frames) unless it already ran at that length, so
+    /// Core ML prepares that shape for the Neural Engine before a real clip needs it. Returns the
+    /// milliseconds it took, or nil when there was nothing to do (already run, or the encoder is on
+    /// the CPU only, which needs no per-shape preparation).
+    public func prewarm(bucket: Int) throws -> Double? {
+        guard EncoderBuckets.sizes.contains(bucket) else {
+            throw LipflowError.badInput("\(bucket) is not one of the encoder's lengths \(EncoderBuckets.sizes)")
+        }
+        return try encoderLock.withLock {
+            guard !warmBuckets.contains(bucket), _encoderUnits != .cpuOnly else { return nil }
+            let input = try Self.encoderInput(crops: [], count: 0, length: bucket, bucket: bucket)
+            let start = DispatchTime.now()
+            try predictLocked(input, bucket: bucket) { _ in }   // the outputs of zero frames don't matter
+            return Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e6
         }
     }
 
-    private func predictEncoder(_ input: MLFeatureProvider, count: Int) throws
+    /// True while a real `encode` is waiting for the encoder or running: background prewarming
+    /// yields to it between buckets.
+    public var encodeWaiting: Bool { waitingLock.withLock { waitingEncodes > 0 } }
+
+    /// The encoder's inputs: `frames` (1, 1, bucket, 88, 88), the first `count` normalised crops then
+    /// 0.0, and `length` (1,) int32.
+    static func encoderInput(crops: [UInt8], count: Int, length: Int, bucket: Int) throws -> MLFeatureProvider {
+        let side = Normalize.size
+        let frames = try MultiArray.filledFloat32(shape: [1, 1, bucket, side, side], fill: { store in
+            Normalize.fill(crops, count: count, paddedTo: bucket, store: store)
+        })
+        let lengthArray = try MultiArray.int32([Int32(length)], shape: [1])
+        return try MLDictionaryFeatureProvider(dictionary: [
+            "frames": MLFeatureValue(multiArray: frames),
+            "length": MLFeatureValue(multiArray: lengthArray),
+        ])
+    }
+
+    /// One prediction at `bucket`, its outputs passed through `read`; an error from either retries
+    /// on the CPU (`withCPUFallback`). Call with encoderLock held.
+    private func predictLocked<T>(_ input: MLFeatureProvider, bucket: Int,
+                                  _ read: (MLFeatureProvider) throws -> T) throws -> T {
+        let out = try Self.withCPUFallback(from: _encoderUnits) { units in
+            if units != _encoderUnits { try reloadEncoderLocked(units: units) }
+            return try read(try _encoder.prediction(from: input))
+        }
+        warmBuckets.insert(bucket)
+        return out
+    }
+
+    private static func encoderOutputs(_ out: MLFeatureProvider, count: Int, bucket: Int) throws
         -> (ctcLogp: [Float], vocab: Int, memKV: MLMultiArray) {
-        let out = try encoder.prediction(from: input)
         guard let ctc = out.featureValue(for: "ctc_logp")?.multiArrayValue,
               let mem = out.featureValue(for: "mem_kv")?.multiArrayValue else {
             throw LipflowError.model("encoder outputs ctc_logp / mem_kv missing")
         }
         let shape = ctc.shape.map { $0.intValue }
-        guard shape.count == 3, shape[1] == count else {
-            throw LipflowError.model("ctc_logp has shape \(shape), expected (1, \(count), V)")
+        guard shape.count == 3, shape[0] == 1, shape[1] == bucket else {
+            throw LipflowError.model("ctc_logp has shape \(shape), expected (1, \(bucket), V)")
         }
         let memoryShape = mem.shape.map { $0.intValue }
-        guard memoryShape == [12, 12, count, 64] else {
-            throw LipflowError.model("mem_kv has unexpected shape \(memoryShape)")
+        guard memoryShape == [12, 12, bucket, 64] else {
+            throw LipflowError.model("mem_kv has shape \(memoryShape), expected (12, 12, \(bucket), 64)")
         }
-        let logp = MultiArray.floats(ctc)
-        let memory = MultiArray.floats(mem)
-        guard logp.allSatisfy(\.isFinite), memory.allSatisfy(\.isFinite) else {
+        // Rows from `count` on are padding: dropped here, and never checked.
+        let logp = MultiArray.prefix(ctc, axis: 1, keep: count)
+        let memory = try MultiArray.prefixArray(mem, axis: 2, keep: count)
+        guard logp.allSatisfy(\.isFinite), MultiArray.allFinite(memory) else {
             throw LipflowError.model("encoder produced non-finite outputs")
         }
-        return (logp, shape[2], try MultiArray.float32(memory, shape: memoryShape))
+        return (logp, shape[2], memory)
     }
 }
 
