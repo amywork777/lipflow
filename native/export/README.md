@@ -84,11 +84,27 @@ python native/export/fixtures.py native/LipflowKit/Tests/<...>/Fixtures
 
 - `reference.py` vs `LipReader.beam_search(enc, nbest=5)`: identical 5-best on 38/38 sentences,
   WER 26.29%.
-- Conversion: every trace matches eager exactly at T 8/33/75/160, B 1/4/7/16, P 1/8/20/511.
-  `LipflowEncoder` 196.5 MB, `LipflowDecoder` 59.6 MB, `LipflowLM` 54.7 MB (int8).
+- **Masked padding** (`BucketedEncoderExport`, float32): the 38 benchmark clips padded to their
+  bucket give first-T outputs bitwise equal to the unpadded encoder's. 88 cases (random clips
+  T 8...700 and the bench clips in their own and larger buckets up to 1500, tiled clips of
+  1100/1499/1500 frames): max |diff| 1.4e-2 in `ctc_logp`, 5.7e-3 in `mem_kv` (on uniform noise
+  in a 2x bucket; 9e-5 on real clips), greedy CTC equal everywhere. That is float summation
+  order: the same comparisons in float64 differ by at most 3e-12, and the unpadded encoder's own
+  float32-vs-float64 error on those inputs is of the same size (8.5e-3 on the worst one).
+  `check_coreml.py --backend torch --pad`: 5-best identical to the Python app on 38/38, WER 26.29%.
+- **float16 headroom of padded frames:** LayerNorm inputs at padded frames (after the pre-scales)
+  are no larger than at real frames (largest std 4.29 vs 4.25, over the bench clips plus noise,
+  black and all-zero clips in buckets up to 1500; float16 sums of squares over 768 channels
+  overflow at std ~9.2), so padding adds no overflow risk.
+- Conversion: every trace matches eager exactly at T 8/33/75/160 (decoder memory), B 1/4/7/16,
+  P 1/8/20/511, and the bucketed encoder at buckets 32/64/128/160/256 (padded-vs-unpadded check
+  at export: max |diff| 9.5e-6). `LipflowEncoder` 196.5 MB (16 enumerated shapes, same size as the
+  flexible one), `LipflowDecoder` 59.6 MB, `LipflowLM` 54.7 MB (int8).
 - int8 weights simulated in PyTorch (and the encoder in float16 too): WER 26.45%, top-1 equal on
   37/38, so `check_coreml.py` should pass.
-- Not run here (needs macOS): Core ML predictions, float16 on the Neural Engine, speed. Whether
-  Core ML puts a model with a flexible T on the Neural Engine is also unverified; GPU is the fallback.
-  GitHub's macOS runners are VMs, likely without Neural Engine or GPU access: CI probably checks
-  the CPU path only.
+- Not run here (needs macOS): Core ML predictions, float16 on the Neural Engine, speed, and
+  whether Core ML really places the enumerated-shape encoder on the Neural Engine (the graph still
+  has a few shape-derived ops, `shape`/`fill`/`slice_by_index`, which Core ML should fold per
+  shape). `check_coreml.py` prints the encoder's compute plan (share of the cost per device) and
+  per-bucket times; `lipflow-bench` prints prewarm and encode times per bucket. GitHub's macOS
+  runners are VMs, likely without Neural Engine or GPU access: CI probably checks the CPU path only.

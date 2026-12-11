@@ -79,6 +79,29 @@ def pad_to(frames: np.ndarray, bucket: int) -> np.ndarray:
     return out
 
 
+def compute_plan_summary(path: str, units):
+    """Where Core ML plans to run the encoder's operations (MLComputePlan, macOS 14.4+): the share of
+    its estimated cost per preferred device. Diagnostic only; prints why when it can't tell."""
+    try:
+        import collections
+        import coremltools as ct
+        from coremltools.models.compute_plan import MLComputePlan
+        plan = MLComputePlan.load_from_path(ct.utils.compile_model(path), compute_units=units)
+        cost, count = collections.Counter(), collections.Counter()
+        for op in plan.model_structure.program.functions["main"].block.operations:
+            usage = plan.get_compute_device_usage_for_mlprogram_operation(op)
+            if usage is None:
+                continue
+            device = type(usage.preferred_compute_device).__name__.replace("ML", "").replace("ComputeDevice", "")
+            c = plan.get_estimated_cost_for_mlprogram_operation(op)
+            cost[device] += c.weight if c is not None else 0.0
+            count[device] += 1
+        print("encoder compute plan: " + ", ".join(f"{d} {count[d]} ops ({cost[d]:.0%} of the cost)"
+                                                  for d, _ in cost.most_common()))
+    except Exception as e:  # noqa: BLE001
+        print(f"(no encoder compute plan: {e})")
+
+
 class CoreMLSteps:
     """reference.py step functions backed by the three .mlpackages."""
 
@@ -100,6 +123,7 @@ class CoreMLSteps:
             raise SystemExit("LipflowEncoder has no enumerated input lengths: re-export it (export_coreml.py)")
         print(f"encoder buckets: {', '.join(map(str, self.buckets))}")
         self.bucket_times: "dict[int, list[float]]" = {}
+        compute_plan_summary(os.path.join(models, "LipflowEncoder.mlpackage"), cu)
 
     def encode(self, frames: np.ndarray):
         """(1, 1, T, 88, 88) -> ctc_logp (T, V), mem_kv (12, 12, T, 64): padded to the smallest bucket
