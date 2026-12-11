@@ -61,6 +61,14 @@ final class Dictation: @unchecked Sendable {
                 self.reader = reader
                 let seconds = Date().timeIntervalSince(start)
                 Log.model.info("model ready in \(seconds, format: .fixed(precision: 1), privacy: .public) s")
+                // Prepare the encoder's other lengths up to 10 s in the background; a real read
+                // takes priority over it.
+                reader.prewarm { result in
+                    if case .success(let done) = result, !done.isEmpty {
+                        let total = done.reduce(0) { $0 + $1.milliseconds } / 1000
+                        Log.model.info("encoder prewarmed \(done.count, privacy: .public) lengths in \(total, format: .fixed(precision: 1), privacy: .public) s")
+                    }
+                }
                 onMain { done(.success(seconds)) }
             } catch {
                 Log.model.error("load: \(describe(error), privacy: .public)")

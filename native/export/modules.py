@@ -1,8 +1,12 @@
 """Exportable PyTorch wrappers for the Core ML model contract in native/DESIGN.md.
 
-Three modules with explicit tensor inputs and outputs, built from a loaded `LipReader`'s weights
+Modules with explicit tensor inputs and outputs, built from a loaded `LipReader`'s weights
 (nothing is retrained or copied; the wrappers hold references to the LipReader's own modules):
 
+    BucketedEncoderExport  frames (1, 1, Tb, 88, 88), length (1,) int32
+                                                              -> ctc_logp (1, Tb, V), mem_kv (12, 12, Tb, 64)
+                   (the exported encoder: a clip of `length` frames zero-padded to one of ENCODER_BUCKETS,
+                   padding masked; EncoderExport is the same unpadded, the reference it is checked against)
     EncoderExport  frames (1, 1, T, 88, 88)                  -> ctc_logp (1, T, V), mem_kv (12, 12, T, 64)
     DecoderStep    token (B, 1) int32, pos (1,) int32,
                    self_kv (12, B, 12, P, 64), self_mask (1, P),
@@ -302,6 +306,7 @@ class BucketedEncoderExport(EncoderExport):
 
     def __init__(self, model, ln_scales: "dict[str, float] | None" = None, max_frames: int = MAX_FRAMES):
         super().__init__(model, ln_scales, max_frames)
+        assert all(b.self_attn.d_k == D_K for b in self.blocks)   # the 1/sqrt(d_k) in the key scale
         self.register_buffer("frame_index", torch.arange(max_frames, dtype=torch.float32), persistent=False)
 
     def encode_masked(self, frames, length):
