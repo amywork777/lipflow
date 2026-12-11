@@ -33,11 +33,15 @@ final class Cleaner: @unchecked Sendable {
         }
     }
 
-    /// When a dictation starts: Apple's model loads and reads its instructions while you talk,
-    /// instead of after you let go (the cleanup is the last step before the paste).
+    /// When a dictation starts, the cleanup (the last step before the paste) gets ready while you
+    /// talk instead of after you let go: Apple's model loads and reads its instructions, or the
+    /// connection to Claude is opened.
     static func prepareForNextClean() {
-        guard backend(for: Prefs.cleanup) == .apple else { return }
-        AppleCleanup.prepare(instructions: Prompts.smallInstructions)
+        switch backend(for: Prefs.cleanup) {
+        case .apple: AppleCleanup.prepare(instructions: Prompts.smallInstructions)
+        case .claude: ClaudeClient.warmUp()
+        case .basic: break
+        }
     }
 
     func clean(_ raw: [String], context: String) -> Output {
@@ -86,6 +90,16 @@ final class Cleaner: @unchecked Sendable {
 }
 
 enum ClaudeClient {
+    /// Opens the HTTPS connection (or keeps it open) so the request after you let go skips DNS,
+    /// TCP and TLS: roughly 0.1 s on a home network after a pause, more on a slow one. URLSession
+    /// reuses the connection for `complete`. A HEAD without the key: nothing is sent or billed,
+    /// and the "405 Method Not Allowed" it gets back is expected.
+    static func warmUp() {
+        var request = URLRequest(url: ClaudeAPI.endpoint, timeoutInterval: 5)
+        request.httpMethod = "HEAD"
+        URLSession.shared.dataTask(with: request) { _, _, _ in }.resume()
+    }
+
     /// `POST /v1/messages`; nil on any error, refusal or timeout (the caller falls back to the rules).
     static func complete(system: String, prompt: String, apiKey: String) async -> String? {
         var request = URLRequest(url: ClaudeAPI.endpoint, timeoutInterval: ClaudeAPI.timeout)

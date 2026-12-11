@@ -29,6 +29,8 @@ protocol CameraDelegate: AnyObject {
 /// One dictation's frames: LipflowKit's Clip (thread-safe) plus what the camera queue tracks.
 final class Recording: @unchecked Sendable {
     let clip = Clip()
+    /// When the key went down (system uptime): the log's "first frame … after the key".
+    let startedAt = ProcessInfo.processInfo.systemUptime
 
     // Camera queue only:
     /// The last face box, reused for frames where the face is lost or not tracked (as in Python's
@@ -302,7 +304,12 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
     private func process(_ pixelBuffer: CVPixelBuffer, time: Double, into recording: Recording,
                          outputID: ObjectIdentifier) {
         let arrived = Camera.hostTime()
-        if recording.frameCount == 0 { throttle.newRecording() }
+        if recording.frameCount == 0 {
+            throttle.newRecording()
+            // Words mouthed before this frame are lost: long when the camera was closed (idle).
+            let wait = ProcessInfo.processInfo.systemUptime - recording.startedAt
+            Log.camera.info("first frame \(wait, format: .fixed(precision: 2), privacy: .public) s after the key")
+        }
         // Vision on every frame while it keeps up with the camera, else on every 2nd or 3rd. The
         // frames in between keep their own pixels; MouthCrops interpolates their anchors, and
         // they don't count as frames without a face.
