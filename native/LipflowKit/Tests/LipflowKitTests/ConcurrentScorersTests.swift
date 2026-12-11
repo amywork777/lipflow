@@ -14,7 +14,9 @@ final class ConcurrentScorersTests: XCTestCase {
                 let search = BeamSearch(decoder: HashedModel(salt: salt, vocab: V, eosAfter: eosAfter),
                                         lm: HashedModel(salt: salt + 1, vocab: V, eosAfter: eosAfter + 1),
                                         vocab: V, sos: eos, eos: eos, config: config)
-                return try search.search(ctcLogp: x, frames: T, nbest: 5)
+                let hyps = try search.search(ctcLogp: x, frames: T, nbest: 5)
+                XCTAssertGreaterThan(search.scorerSeconds, 0, "the steps' wall time is recorded")
+                return hyps
             }
             let sequential = try run(false), concurrent = try run(true)
             XCTAssertFalse(sequential.isEmpty)
