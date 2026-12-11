@@ -6,7 +6,8 @@ Usage (repo root, a venv from native/export/requirements.txt; runs on macOS or L
 
 Each wrapper is traced with torch.jit.trace and the trace is checked against the eager wrapper at
 other shapes (the flexible dimensions must not have been frozen) before conversion; the bucketed
-encoder is also checked against the unpadded one on padded clips. Shapes: the encoder takes one of
+encoder is also checked against the unpadded one on padded clips, in float64 (any difference
+above rounding means the padding leaks). Shapes: the encoder takes one of
 modules.ENCODER_BUCKETS frames (enumerated shapes, which the Neural Engine can run) plus the clip's
 real length; the decoder and LM stay flexible: T 8...1500 frames of encoder memory, B 1...16
 hypotheses, P 1...512 cached positions. Compute precision: float16 for
@@ -140,16 +141,25 @@ def padded_case(t, bucket, seed):
 
 def check_padding(bucketed, plain, cases, tol):
     """The first T rows of the bucketed encoder on a padded clip against the unpadded encoder on the
-    clip itself: equal up to float summation order, or the masking leaks."""
+    clip itself, in float64. Summation-order rounding there is ~1e-12, so anything above `tol` is the
+    masking leaking. (In float32 the two orders differ by up to ~1e-2 on noise clips, about as much as
+    the unpadded encoder differs from itself in float64, and by different amounts per platform: too
+    noisy to tell a small leak from rounding.) The modules are back in float32 afterwards."""
     worst = 0.0
-    with torch.inference_mode():
-        for frames, length in cases:
-            t = int(length[0])
-            want = plain(frames[:, :, :t])
-            got = bucketed(frames, length)
-            d = max_diff(want, (got[0][:, :t], got[1][:, :, :t]))
-            worst = max(worst, d)
-            print(f"  padded {t} -> {frames.shape[2]} frames vs unpadded: max |diff| {d:.2e}")
+    try:
+        plain.to(torch.float64)
+        bucketed.to(torch.float64)
+        with torch.inference_mode():
+            for frames, length in cases:
+                t = int(length[0])
+                want = plain(frames[:, :, :t].double())
+                got = bucketed(frames.double(), length)
+                d = max_diff(want, (got[0][:, :t], got[1][:, :, :t]))
+                worst = max(worst, d)
+                print(f"  padded {t} -> {frames.shape[2]} frames vs unpadded (float64): max |diff| {d:.2e}")
+    finally:
+        plain.float()
+        bucketed.float()
     if not worst <= tol:
         raise SystemExit(f"the padded encoder differs from the unpadded one by {worst} (> {tol})")
 
@@ -159,8 +169,8 @@ def export_encoder(enc, plain, args):
     print("encoder")
     ex = padded_case(100, modules.DEFAULT_BUCKET, 0)
     others = [padded_case(8, 32, 8), padded_case(33, 64, 33), padded_case(160, 160, 160), padded_case(150, 256, 1)]
+    check_padding(enc, plain, [ex] + others, tol=1e-6)
     traced = trace_checked(enc, ex, others, tol=1e-3)
-    check_padding(enc, plain, [ex] + others, tol=1e-3)
     frames = ct.EnumeratedShapes(shapes=[(1, 1, b, 88, 88) for b in modules.ENCODER_BUCKETS],
                                  default=(1, 1, modules.DEFAULT_BUCKET, 88, 88))
     buckets = ", ".join(map(str, modules.ENCODER_BUCKETS))

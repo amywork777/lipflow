@@ -98,8 +98,10 @@ python native/export/fixtures.py native/LipflowKit/Tests/<...>/Fixtures
   overflow at std ~9.2), so padding adds no overflow risk.
 - Conversion: every trace matches eager exactly at T 8/33/75/160 (decoder memory), B 1/4/7/16,
   P 1/8/20/511, and the bucketed encoder at buckets 32/64/128/160/256 (padded-vs-unpadded check
-  at export: max |diff| 9.5e-6). `LipflowEncoder` 196.5 MB (16 enumerated shapes, same size as the
-  flexible one), `LipflowDecoder` 59.6 MB, `LipflowLM` 54.7 MB (int8).
+  at export, in float64: max |diff| 8e-13, against 13 to 17 with the mask taken out; float32
+  is too noisy for it, up to 3.4e-3 on the macOS runner). `LipflowEncoder` 196.5 MB (16
+  enumerated shapes, same size as the flexible one), `LipflowDecoder` 59.6 MB, `LipflowLM`
+  54.7 MB (int8).
 - int8 weights simulated in PyTorch (and the encoder in float16 too): WER 26.45%, top-1 equal on
   37/38, so `check_coreml.py` should pass.
 - Not run here (needs macOS): Core ML predictions, float16 on the Neural Engine, speed, and
