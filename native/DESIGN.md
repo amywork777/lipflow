@@ -167,7 +167,11 @@ CPU: B from 1 to 16; P from 1 to 512 (enough for the longest output).
 - Each bucket is compiled for the Neural Engine the first time it runs. `LipReader.prewarm()`
   runs one prediction per bucket up to 256 frames on a background queue after `warmup()`, smallest
   first, yielding to real encodes between buckets; encodes and prewarm predictions are serialised.
-- Decoder and LM: `.cpuOnly` (tiny batches, many steps).
+- Decoder and LM: `.cpuOnly` (tiny batches, many steps). Each beam step runs the two at the same
+  time on two threads (`BeamSearch.Config.concurrentScorers`): they read the same tokens and their
+  own caches, so the result is identical. On the CI runner nearly all of the beam search's time is
+  inside these two predictions (decoder 207 ms, LM 214 ms, the rest 14 ms per sentence, about 10 ms
+  per call), so overlapping them is the one large lever left on the CPU side.
 
 ## Beam search (ESPnet `BatchBeamSearch` as configured in `lipflow/vsr.py`)
 
