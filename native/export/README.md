@@ -99,11 +99,26 @@ python native/export/fixtures.py native/LipflowKit/Tests/<...>/Fixtures
 - Conversion: every trace matches eager exactly at T 8/33/75/160 (decoder memory), B 1/4/7/16,
   P 1/8/20/511, and the bucketed encoder at buckets 32/64/128/160/256 (padded-vs-unpadded check
   at export, in float64: max |diff| 8e-13, against 13 to 17 with the mask taken out; float32
-  is too noisy for it, up to 3.4e-3 on the macOS runner). `LipflowEncoder` 196.5 MB (16
-  enumerated shapes, same size as the flexible one), `LipflowDecoder` 59.6 MB, `LipflowLM`
-  54.7 MB (int8).
-- int8 weights simulated in PyTorch (and the encoder in float16 too): WER 26.45%, top-1 equal on
-  37/38, so `check_coreml.py` should pass.
+  is too noisy for it, up to 3.4e-3 on the macOS runner). `LipflowEncoder` 198.8 MB (16
+  enumerated shapes), `LipflowDecoder` 59.6 MB, `LipflowLM` 54.7 MB (int8).
+- int8 weights simulated in PyTorch (weights read back from the converted packages, the encoder in
+  float16): WER 26.29%, top-1 equal on 36/38. Until this branch the encoder's position table
+  (2999 x 768) was int8 too, against the intent above: in a float16 model it is the const
+  `rel_pe_to_fp16`, which the exclusion by exact op name missed. That was 2.3 MB smaller and
+  26.45%, top-1 37/38 (one sentence either way is within the noise: padding alone moves one).
+- Smaller weights (per-tensor k-means palettization, the only kind macOS 14 loads), simulated the
+  same way on the 38 sentences, encoder / decoder / LM:
+
+  | weights | WER | top-1 equal | total MB | zipped MB |
+  |---|---|---|---|---|
+  | int8 / int8 / int8 (shipped) | 26.45% | 37/38 | 310.8 | 265.3 |
+  | 6 / 6 / 6 bit | 26.13% | 35/38 | 236.2 | 217.6 |
+  | 6 / 4 / 4 bit | 25.81% | 22/38 | 208.5 | ~185 |
+  | 4 / 4 / 4 bit | 34.84% | 5/38 | 160.3 | 124.0 |
+
+  4-bit breaks the encoder. 6-bit keeps the WER but changes the top guess on 3 of 38 sentences
+  (one becomes correct), against a bar of at most 2: not adopted on 38 sentences' evidence. It
+  would also add scikit-learn and kmeans1d to the export and take ~8 minutes instead of ~30 s.
 - Not run here (needs macOS): Core ML predictions, float16 on the Neural Engine, speed, and
   whether Core ML really places the enumerated-shape encoder on the Neural Engine (the graph still
   has a few shape-derived ops, `shape`/`fill`/`slice_by_index`, which Core ML should fold per

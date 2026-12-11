@@ -110,7 +110,9 @@ def convert(traced, inputs, outputs, precision, quantize, out_path, description,
         cfg = cto.OptimizationConfig(
             global_config=cto.OpLinearQuantizerConfig(
                 mode="linear_symmetric", dtype="int8", granularity="per_channel", weight_threshold=2048),
-            op_name_configs={"pe": None, "rel_pe": None})   # position tables stay float
+            # Position tables stay float. Op names match exactly, and in a float16 model the table
+            # is read through a cast const (`rel_pe_to_fp16`), so name both.
+            op_name_configs={name: None for name in ("pe", "rel_pe", "pe_to_fp16", "rel_pe_to_fp16")})
         # 12 output channels of one front-end conv are all zero: they get scale 0 (numpy warns about
         # 0/0 while quantizing them) and still dequantize to exactly 0.
         with np.errstate(divide="ignore", invalid="ignore"):
