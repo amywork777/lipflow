@@ -93,6 +93,8 @@ Where the time goes, from the log:
   crops, encode (with the encoder length and compute units), beam, cleanup (and which one), total.
   The same line gives Vision's time per tracked frame.
 - "text ready … s after letting go of the key" adds the 0.4 s tail.
+- "first frame … s after the key" (category camera) is how much of the start of a dictation the
+  camera missed: short when it was already open, longer when it had closed after 45 s idle.
 - Once per app version, after the encoder lengths are prewarmed, the log says where Core ML plans
   to run the encoder, e.g. "Neural Engine 97%, CPU 3%".
 
