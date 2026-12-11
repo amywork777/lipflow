@@ -33,6 +33,13 @@ final class Cleaner: @unchecked Sendable {
         }
     }
 
+    /// When a dictation starts: Apple's model loads and reads its instructions while you talk,
+    /// instead of after you let go (the cleanup is the last step before the paste).
+    static func prepareForNextClean() {
+        guard backend(for: Prefs.cleanup) == .apple else { return }
+        AppleCleanup.prepare(instructions: Prompts.smallInstructions)
+    }
+
     func clean(_ raw: [String], context: String) -> Output {
         let words = Storage.loadWords()
         let candidates = TextRules.prepare(raw, words: words)
@@ -122,6 +129,14 @@ enum AppleCleanup {
         #endif
         return nil
     }
+
+    static func prepare(instructions: String) {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            AppleModel.prepare(instructions: instructions)
+        }
+        #endif
+    }
 }
 
 #if canImport(FoundationModels)
@@ -132,11 +147,25 @@ enum AppleModel {
         return false
     }
 
+    /// A session made at the start of the dictation, already prewarmed, with the instructions it
+    /// was made with. Used once: each cleanup starts from a fresh transcript, as before.
+    private static let prepared = Locked<(instructions: String, session: LanguageModelSession)?>(nil)
+
+    static func prepare(instructions: String) {
+        let session = LanguageModelSession(instructions: instructions)
+        session.prewarm()  // loads the model and processes the instructions in the background
+        prepared.set((instructions, session))
+    }
+
     static func respond(instructions: String, prompt: String) async -> String? {
         do {
             // VERIFY: LanguageModelSession(instructions: String) and GenerationOptions(temperature:)
             // as named in the shipping macOS 26 SDK.
-            let session = LanguageModelSession(instructions: instructions)
+            let ready = prepared.mutate { value -> LanguageModelSession? in
+                defer { value = nil }
+                return value?.instructions == instructions ? value?.session : nil
+            }
+            let session = ready ?? LanguageModelSession(instructions: instructions)
             let response = try await session.respond(to: prompt, options: GenerationOptions(temperature: 0))
             return response.content
         } catch {
