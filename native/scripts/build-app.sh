@@ -214,7 +214,17 @@ else
 fi
 chmod -Rf go-w "$MOUNT" || true
 sync
-hdiutil detach "$MOUNT" -quiet || hdiutil detach "$MOUNT" -force -quiet
+# Right after the layout, Finder (or Spotlight) can still hold the volume for a few seconds, and a
+# detach then fails with "resource busy": retry with a growing pause, then force it, showing why.
+DETACHED=false
+for ATTEMPT in 1 2 3 4 5; do
+  if hdiutil detach "$MOUNT" >/dev/null 2>&1; then DETACHED=true; break; fi
+  echo "(the DMG volume is busy, detach attempt $ATTEMPT; retrying in $((ATTEMPT * 2)) s)"
+  sleep $((ATTEMPT * 2))
+done
+if [[ "$DETACHED" != true ]]; then
+  hdiutil detach "$MOUNT" -force || die "could not detach $MOUNT"
+fi
 rm -f "$DMG"
 hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
 if [[ -n "${DEVELOPER_ID_APP:-}" ]]; then

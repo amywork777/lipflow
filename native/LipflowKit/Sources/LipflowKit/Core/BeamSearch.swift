@@ -83,6 +83,10 @@ public final class BeamSearch {
         /// `torch.topk`, the default) or `.lowerIndexFirst` (`reference.py`'s stable argsort). They
         /// only differ on exact ties.
         public var ties: TopK.TieOrder = .torch
+        /// Run the decoder's and the LM's step at the same time (on two threads). They read the
+        /// same tokens and their own caches, so the result is the same either way; the time of a
+        /// step becomes the slower of the two instead of their sum.
+        public var concurrentScorers = true
 
         public init(beam: Int = 4) { self.beam = beam }
 
@@ -93,6 +97,9 @@ public final class BeamSearch {
     public let lm: (any StepModel)?
     public let vocab: Int, sos: Int, eos: Int, blank: Int
     public var config: Config
+    /// Wall time the last `search` spent in the decoder's and LM's steps, together: with
+    /// `concurrentScorers` less than the sum of their own times (lipflow-bench's breakdown).
+    public private(set) var scorerSeconds = 0.0
 
     public init(decoder: any StepModel, lm: (any StepModel)?, vocab: Int, sos: Int, eos: Int, blank: Int = 0,
                 config: Config = Config()) {
@@ -127,14 +134,25 @@ public final class BeamSearch {
         var decCache = decoder.emptyCache()
         var lmCache = useLM ? lm!.emptyCache() : nil
         var ended: [Hypothesis] = []
+        scorerSeconds = 0
 
         for i in 0..<maxlen {
             let B = running.count
             let tokens = running.map { Int32($0.hyp.yseq[$0.hyp.yseq.count - 1]) }
             let position = running[0].hyp.yseq.count - 1
-            let dec = try decoder.step(tokens: tokens, position: position, cache: decCache)
+            let dec: StepOutput, lmOut: StepOutput?
+            let scorersStart = DispatchTime.now().uptimeNanoseconds
+            if useLM && config.concurrentScorers {
+                let lmIn = lmCache!, decIn = decCache
+                (dec, lmOut) = try Self.concurrently(
+                    { try self.decoder.step(tokens: tokens, position: position, cache: decIn) },
+                    { try self.lm!.step(tokens: tokens, position: position, cache: lmIn) })
+            } else {
+                dec = try decoder.step(tokens: tokens, position: position, cache: decCache)
+                lmOut = useLM ? try lm!.step(tokens: tokens, position: position, cache: lmCache!) : nil
+            }
+            scorerSeconds += Double(DispatchTime.now().uptimeNanoseconds - scorersStart) / 1e9
             precondition(dec.logp.count == B * V, "decoder logp must be B x V")
-            let lmOut = useLM ? try lm!.step(tokens: tokens, position: position, cache: lmCache!) : nil
             if let lmOut { precondition(lmOut.logp.count == B * V, "LM logp must be B x V") }
 
             // weighted_scores = 0 + 0.9 * decoder (+ 0.3 * lm), float32 like PyTorch
@@ -205,6 +223,15 @@ public final class BeamSearch {
 
     /// `BeamSearch.settled`: no running hypothesis can still enter the `nbest` best ended ones
     /// (scores only go down while a hypothesis grows when no weight is negative).
+    /// `a` and `b` on two threads; both results, or the first error (`a`'s, then `b`'s).
+    static func concurrently<A, B>(_ a: () throws -> A, _ b: () throws -> B) throws -> (A, B) {
+        var ra: Result<A, Error>?, rb: Result<B, Error>?
+        DispatchQueue.concurrentPerform(iterations: 2) { i in
+            if i == 0 { ra = Result { try a() } } else { rb = Result { try b() } }
+        }
+        return (try ra!.get(), try rb!.get())
+    }
+
     func settled(running: [Hypothesis], ended: [Hypothesis], nbest: Int) -> Bool {
         if ended.count < nbest { return false }
         if config.decoderWeight < 0 || config.ctcWeight < 0 || config.lmWeight < 0 { return false }
