@@ -198,6 +198,7 @@ final class AppController: ObservableObject {
         trigger = requestedHandsFree ? "handsfree" : "hold"
         count("dictation.started")
         let recording = camera.startRecording()
+        Cleaner.prepareForNextClean()
         isListening = true
         hud.show(.listening, requestedHandsFree ? "Hands-free · tap to finish" : "Listening",
                  camera.isReady ? "" : HUDMetrics.startingCamera)
