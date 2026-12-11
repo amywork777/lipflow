@@ -44,6 +44,7 @@ final class AppController: ObservableObject {
     private var started = false
     private var handsFree = false
     private var pendingStop: Int?
+    private var releasedAt: Double?  // when the key was let go, for the log
     private var pacer = PreviewPacer()
     private var previewTimer: Timer?
     private var hotkeyRetry: Timer?
@@ -209,6 +210,7 @@ final class AppController: ObservableObject {
         guard let recording = camera.recording else { return }
         let token = clock.bump()
         pendingStop = token
+        releasedAt = ProcessInfo.processInfo.systemUptime
         isListening = false
         pacer.release()  // no preview may start during the tail: the final read comes next
         hud.show(.reading, "Reading your lips", recording.frameCount > 0 ? hud.text : "")
@@ -303,6 +305,11 @@ final class AppController: ObservableObject {
     // MARK: results
 
     private func finished(_ outcome: DictationOutcome, practice: Bool) {
+        if let releasedAt, case .success = outcome {
+            let seconds = ProcessInfo.processInfo.systemUptime - releasedAt
+            Log.model.info("text ready \(seconds, format: .fixed(precision: 2), privacy: .public) s after letting go of the key")
+        }
+        releasedAt = nil
         switch outcome {
         case .problem(let title, let advice):
             count("dictation.failed", ["reason": .word(Usage.reason(forProblem: title))], practice: practice)

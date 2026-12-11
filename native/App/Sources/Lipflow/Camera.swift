@@ -35,6 +35,9 @@ final class Recording: @unchecked Sendable {
     /// face_crop).
     var faceBox: FaceBox?
     var tooLongReported = false
+    /// Vision's time and number of tracked frames in this recording (the camera queue adds, the
+    /// final read logs it).
+    let vision = Locked((seconds: 0.0, frames: 0))
 
     // Model queue only:
     /// The mouth crops so far, shared by the live previews and the final read so each only
@@ -310,6 +313,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
             if tracker == nil { tracker = FaceTracker() }
             face = tracker?.detect(pixelBuffer)
             trackingSeconds = Camera.hostTime() - arrived
+            if let trackingSeconds { recording.vision.mutate { $0.seconds += trackingSeconds; $0.frames += 1 } }
             lastFace = face
         }
         defer {

@@ -247,6 +247,52 @@ public final class CoreMLLM: StepModel {
     }
 }
 
+// MARK: - Diagnostics
+
+extension CoreMLModels {
+    /// "CPU", "CPU + Neural Engine", "CPU + GPU" or "all" (logs and the benchmark).
+    public static func name(of units: MLComputeUnits) -> String {
+        switch units {
+        case .cpuOnly: return "CPU"
+        case .cpuAndGPU: return "CPU + GPU"
+        case .cpuAndNeuralEngine: return "CPU + Neural Engine"
+        case .all: return "all"
+        @unknown default: return "units \(units.rawValue)"
+        }
+    }
+
+    /// Where Core ML plans to run model `name` on `units`: each device's share of the estimated
+    /// cost of its operations, largest first, e.g. "Neural Engine 97%, CPU 3%" (for the encoder,
+    /// at its default length). Nil when Core ML can't tell: not an ML program, no cost estimates,
+    /// or an error. Reads the compiled model; can take a few seconds, so call it off the model queue.
+    @available(macOS 14.4, iOS 17.4, *)
+    public static func computePlan(of name: String, in folder: URL, units: MLComputeUnits) async -> String? {
+        let config = MLModelConfiguration()
+        config.computeUnits = units
+        guard let url = try? compiledURL(name, in: folder),
+              let plan = try? await MLComputePlan.load(contentsOf: url, configuration: config),
+              case let .program(program) = plan.modelStructure,
+              let main = program.functions["main"] else { return nil }
+        var cost: [String: Double] = [:]
+        for op in main.block.operations {
+            guard let device = plan.deviceUsage(for: op)?.preferred else { continue }
+            let key: String
+            switch device {
+            case .cpu: key = "CPU"
+            case .gpu: key = "GPU"
+            case .neuralEngine: key = "Neural Engine"
+            @unknown default: key = "other"
+            }
+            cost[key, default: 0] += plan.estimatedCost(of: op)?.weight ?? 0
+        }
+        let total = cost.values.reduce(0, +)
+        guard total > 0 else { return nil }
+        return cost.sorted { $0.value > $1.value }
+            .map { "\($0.key) \(Int(($0.value / total * 100).rounded()))%" }
+            .joined(separator: ", ")
+    }
+}
+
 private func stepOutput(_ out: MLFeatureProvider, batch B: Int, vocab: Int, kvCount: Int, name: String) throws -> StepOutput {
     guard let logp = out.featureValue(for: "logp")?.multiArrayValue,
           let newKV = out.featureValue(for: "new_kv")?.multiArrayValue else {

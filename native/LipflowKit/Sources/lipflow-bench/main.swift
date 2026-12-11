@@ -43,6 +43,9 @@ do {
     fail("cannot read \(benchDir.path)/bench.json: \(error)")
 }
 
+/// The compute plan, handed back from its Task.
+final class PlanBox: @unchecked Sendable { var value: String? }
+
 let reader: LipReader
 var t0 = DispatchTime.now()
 do {
@@ -52,7 +55,7 @@ do {
     fail("cannot load the models from \(modelsDir.path): \(error)")
 }
 print(String(format: "models ready in %.2f s (encoder on %@)", milliseconds(since: t0) / 1000,
-             String(describing: reader.models.encoderUnits)))
+             CoreMLModels.name(of: reader.models.encoderUnits)))
 t0 = DispatchTime.now()
 do {
     let warmed = try reader.prewarmNow()
@@ -61,7 +64,17 @@ do {
 } catch {
     print("prewarm failed: \(error)")
 }
-print("encoder after prewarm on \(String(describing: reader.models.encoderUnits))")
+print("encoder after prewarm on \(CoreMLModels.name(of: reader.models.encoderUnits))")
+if #available(macOS 14.4, *) {
+    let box = PlanBox(), done = DispatchSemaphore(value: 0)
+    let dir = modelsDir, units = reader.models.encoderUnits
+    Task.detached {
+        box.value = await CoreMLModels.computePlan(of: CoreMLModels.encoderName, in: dir, units: units)
+        done.signal()
+    }
+    done.wait()
+    print("encoder compute plan: \(box.value ?? "not available")")
+}
 
 var swiftErrors = 0, pythonErrors = 0, words = 0
 var top1Same = 0, nbestSame = 0

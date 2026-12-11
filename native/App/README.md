@@ -86,7 +86,15 @@ swift test --package-path native/App
 
 During development, `LIPFLOW_MODELS=/path/to/compiled/models` points the app at a folder of
 `.mlmodelc` + `tokens.txt` instead of the bundle, and `LIPFLOW_HOME` moves the data folder (as in
-the Python app). Logs: `log stream --predicate 'subsystem == "com.lipflow.app"'`.
+the Python app). Logs: `log stream --info --predicate 'subsystem BEGINSWITH "com.lipflow"'`.
+
+Where the time goes, from the log:
+- After each dictation, one line splits the final read into its steps: waiting behind a live preview,
+  crops, encode (with the encoder length and compute units), beam, cleanup (and which one), total.
+  The same line gives Vision's time per tracked frame.
+- "text ready … s after letting go of the key" adds the 0.4 s tail.
+- Once per app version, after the encoder lengths are prewarmed, the log says where Core ML plans
+  to run the encoder, e.g. "Neural Engine 97%, CPU 3%".
 
 ## Signed and notarized releases: GitHub secrets
 
