@@ -186,12 +186,29 @@ public final class CoreMLModels {
     }
 }
 
+/// One step model's share of a beam search (BeamProfile): calls, seconds in `step` (input packing,
+/// prediction, output copy) and seconds of that inside `MLModel.prediction`.
+public struct StepTiming {
+    public var calls = 0
+    public var stepSeconds = 0.0
+    public var predictSeconds = 0.0
+
+    mutating func add(start: DispatchTime, predictStart: DispatchTime, predictEnd: DispatchTime) {
+        let now = DispatchTime.now().uptimeNanoseconds
+        calls += 1
+        stepSeconds += Double(now - start.uptimeNanoseconds) / 1e9
+        predictSeconds += Double(predictEnd.uptimeNanoseconds - predictStart.uptimeNanoseconds) / 1e9
+    }
+}
+
 /// The attention decoder as a `StepModel`, for one utterance (`mem_kv` from the encoder).
 public final class CoreMLDecoder: StepModel {
     public let model: MLModel
     public let memKV: MLMultiArray
     public let vocab: Int
     public let cacheSlices = 12, cacheHeads = 12, cacheDim = 64  // 6 layers x (K, V), 12 heads, d_k 64
+    /// Calls, seconds in `step` and seconds of that inside Core ML's prediction (BeamProfile).
+    public private(set) var timing = StepTiming()
 
     public init(model: MLModel, memKV: MLMultiArray, vocab: Int) {
         self.model = model
@@ -200,6 +217,7 @@ public final class CoreMLDecoder: StepModel {
     }
 
     public func step(tokens: [Int32], position: Int, cache: KVCache) throws -> StepOutput {
+        let start = DispatchTime.now()
         let B = tokens.count
         let P = max(cache.length, 1)  // step 0: one padding slot
         let token = try MultiArray.int32(tokens, shape: [B, 1])
@@ -214,8 +232,12 @@ public final class CoreMLDecoder: StepModel {
             "mem_kv": MLFeatureValue(multiArray: memKV),
         ]
         let provider = try MLDictionaryFeatureProvider(dictionary: features)
+        let predictStart = DispatchTime.now()
         let out = try model.prediction(from: provider)
-        return try stepOutput(out, batch: B, vocab: vocab, kvCount: cacheSlices * B * cacheHeads * cacheDim, name: "decoder")
+        let predictEnd = DispatchTime.now()
+        let result = try stepOutput(out, batch: B, vocab: vocab, kvCount: cacheSlices * B * cacheHeads * cacheDim, name: "decoder")
+        timing.add(start: start, predictStart: predictStart, predictEnd: predictEnd)
+        return result
     }
 }
 
@@ -224,6 +246,8 @@ public final class CoreMLLM: StepModel {
     public let model: MLModel
     public let vocab: Int
     public let cacheSlices = 32, cacheHeads = 8, cacheDim = 64  // 16 layers x (K, V), 8 heads, d_k 64
+    /// Calls, seconds in `step` and seconds of that inside Core ML's prediction (BeamProfile).
+    public private(set) var timing = StepTiming()
 
     public init(model: MLModel, vocab: Int) {
         self.model = model
@@ -231,6 +255,7 @@ public final class CoreMLLM: StepModel {
     }
 
     public func step(tokens: [Int32], position: Int, cache: KVCache) throws -> StepOutput {
+        let start = DispatchTime.now()
         let B = tokens.count
         let P = max(cache.length, 1)  // step 0: one padding slot
         let token = try MultiArray.int32(tokens, shape: [B, 1])
@@ -242,8 +267,12 @@ public final class CoreMLLM: StepModel {
             "self_mask": MLFeatureValue(multiArray: selfMask),
         ]
         let provider = try MLDictionaryFeatureProvider(dictionary: features)
+        let predictStart = DispatchTime.now()
         let out = try model.prediction(from: provider)
-        return try stepOutput(out, batch: B, vocab: vocab, kvCount: cacheSlices * B * cacheHeads * cacheDim, name: "LM")
+        let predictEnd = DispatchTime.now()
+        let result = try stepOutput(out, batch: B, vocab: vocab, kvCount: cacheSlices * B * cacheHeads * cacheDim, name: "LM")
+        timing.add(start: start, predictStart: predictStart, predictEnd: predictEnd)
+        return result
     }
 }
 

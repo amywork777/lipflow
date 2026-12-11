@@ -115,7 +115,23 @@ public final class LipReader {
         let lm = CoreMLLM(model: models.lm, vocab: tokens.count)
         let search = BeamSearch(decoder: decoder, lm: lm, vocab: tokens.count, sos: tokens.sos, eos: tokens.eos,
                                 blank: tokens.blank, config: BeamSearch.Config(beam: beam))
-        return try search.search(ctcLogp: e.ctcLogp, frames: e.frames, nbest: max(nbest, 1))
+        let start = DispatchTime.now()
+        let hyps = try search.search(ctcLogp: e.ctcLogp, frames: e.frames, nbest: max(nbest, 1))
+        lastProfile = BeamProfile(seconds: Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9,
+                                  decoder: decoder.timing, lm: lm.timing)
+        return hyps
     }
+
+    /// Where the last beam search's time went (lipflow-bench).
+    public private(set) var lastProfile: BeamProfile?
+}
+
+/// A beam search's time: in the decoder's and LM's steps (and of that, inside Core ML), and the
+/// rest (CTC prefix scoring, top-k, cache bookkeeping).
+public struct BeamProfile {
+    public var seconds: Double
+    public var decoder: StepTiming
+    public var lm: StepTiming
+    public var otherSeconds: Double { seconds - decoder.stepSeconds - lm.stepSeconds }
 }
 #endif
