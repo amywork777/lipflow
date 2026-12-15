@@ -14,7 +14,7 @@ def face(**scores):
 
 SMILE = face(mouthSmileLeft=0.7, mouthSmileRight=0.7)
 GRIN = face(mouthSmileLeft=0.8, mouthSmileRight=0.8, jawOpen=0.5)
-SCOWL = face(browDownLeft=0.6, browDownRight=0.6)
+SCOWL = face(mouthFrownLeft=0.4, mouthFrownRight=0.4)
 TALK = face(jawOpen=0.3)
 
 
@@ -25,7 +25,7 @@ def test_labels():
     assert label(SMILE) == "😊"
     assert label(GRIN) == "😄"
     assert label(SCOWL) == "🙁"
-    assert label(face(mouthFrownLeft=0.4, mouthFrownRight=0.4)) == "🙁"
+    assert label(face(browDownLeft=0.65, browDownRight=0.58, jawOpen=0.14), drop=0.017) is None
     assert label(face(), drop=0.06) == "🙁"
     assert label(face(), drop=0.01) is None
     assert label(TALK, drop=-0.05) is None
@@ -112,3 +112,23 @@ def test_faces_of():
     rec = SimpleNamespace(ts=ts, blend=blend, corner_drop=[None] * len(ts), mouth_open=mouth)
     assert add_emoji("I got the job. Starting on Monday.", faces_of(rec)) == "I got the job 😊 Starting on Monday."
     assert faces_of(SimpleNamespace(ts=[], blend=[], corner_drop=[], mouth_open=[])) == []
+
+
+def test_continuous_smile_through_jaw_changes():
+    # Neither half clears the hold threshold alone.
+    assert emojis(held_faces(*clip((0.28, SMILE), (0.28, GRIN)))) == ["😄"]
+    assert emojis(held_faces(*clip((0.28, SMILE), (0.28, SCOWL)))) == []
+    assert emojis(held_faces(*clip((0.6, SMILE), (0.2, TALK), (0.6, SMILE)))) == ["😊", "😊"]
+
+
+def test_corner_drop_across_face_sizes_and_camera_angles():
+    from lipflow.face import FaceObs
+    for width, angle in [(60, -0.4), (150, 0), (300, 0.6)]:
+        c, s = np.cos(angle), np.sin(angle)
+        pts = np.zeros((478, 2))
+        pts[[33, 263, 61, 291, 13, 14]] = [
+            (-0.5, 0), (0.5, 0), (-0.2, 0.54), (0.2, 0.54), (0, 0.49), (0, 0.51)]
+        obs = FaceObs(width * pts @ [[c, s], [-s, c]] + [320, 240])
+        assert label(face(), obs.corner_drop) == "🙁"
+        obs.pts[[61, 291]] = obs.pts[[13, 14]]
+        assert label(face(), obs.corner_drop) is None

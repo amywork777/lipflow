@@ -50,37 +50,42 @@ def label(b: "np.ndarray | None", drop: "float | None" = None) -> "str | None":
     if smile > 0.45:
         return SMILE
     turned_down = drop is not None and drop > FROWN_DROP and jaw < 0.3
-    if smile < 0.2 and (turned_down or both("browDown") > 0.45 or both("mouthFrown") > 0.25):
+    # Lowered brows alone are common during ordinary speech.
+    if smile < 0.2 and (turned_down or both("mouthFrown") > 0.25):
         return FROWN
     return None
 
 
 def held_faces(ts: list[float], blend: list, drop: "list | None" = None) -> list[Face]:
     drop = drop or [None] * len(ts)
-    held, cur, start, last = [], None, 0.0, 0.0
+    held: list[Face] = []
+    cur = None
+    start = last = 0.0
+    grins = samples = 0
 
     def close():
         if cur is not None and last - start >= HOLD_SECONDS:
-            held.append(Face(cur, start, last))
+            # A single open-jaw frame while speaking shouldn't turn a smile into a grin.
+            symbol = GRIN if grins * 2 >= samples else cur
+            held.append(Face(symbol, start, last))
 
     for t, b, d in zip(ts, blend, drop):
         lab = label(b, d)
-        if cur is not None and t - last <= GAP_SECONDS and lab in (cur, None):
-            if lab == cur:
-                last = t
+        # Count a smile widening into a grin as one continuous hold.
+        kind = SMILE if lab == GRIN else lab
+        if cur is not None and (t - last > GAP_SECONDS or kind not in (cur, None)):
+            close()
+            cur = None
+        if kind is None:
             continue
-        close()
-        cur, start, last = lab, t, t
+        if cur is None:
+            cur, start = kind, t
+            grins = samples = 0
+        last = t
+        samples += 1
+        grins += lab == GRIN
     close()
-
-    out: list[Face] = []
-    for f in held:  # a smile widening straight into a grin is one 😄
-        prev = out[-1] if out else None
-        if prev and f.start - prev.end <= 2 * GAP_SECONDS and {f.emoji, prev.emoji} <= {SMILE, GRIN}:
-            out[-1] = Face(GRIN if GRIN in (f.emoji, prev.emoji) else SMILE, prev.start, f.end)
-        else:
-            out.append(f)
-    return out
+    return held
 
 
 def speech_span(ts: list[float], mouth_open: list[float]) -> "tuple[float, float] | None":

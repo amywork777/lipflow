@@ -98,8 +98,10 @@ class FaceObs:
     def corner_drop(self) -> float:
         """Mouth corners below the middle of the lips, over the eye distance. Rises in a frown."""
         p = self.pts
-        eyes = np.linalg.norm(p[33] - p[263]) + 1e-6
-        return float(((p[61][1] + p[291][1]) - (p[_UPPER_INNER][1] + p[_LOWER_INNER][1])) / 2 / eyes)
+        # Project onto the face's vertical axis so head tilt doesn't hide a frown.
+        dx, dy = p[263] - p[33]
+        x, y = (p[61] + p[291] - p[_UPPER_INNER] - p[_LOWER_INNER]) / 2
+        return float((dx * y - dy * x) / (dx * dx + dy * dy + 1e-6))
 
     @property
     def outer_lips(self) -> np.ndarray:
