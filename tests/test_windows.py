@@ -112,3 +112,22 @@ def test_windows_app_imports():
     import lipflow.win.app as A
     assert A.key_label("right_control") == "Right Ctrl"
     assert "-m lipflow" in A.Lipflow._autostart_command()
+
+
+@pytest.mark.parametrize("lang", ["es", "zh-CN"])
+def test_camera_only_pack_ignores_saved_whisper_and_first_run(monkeypatch, lang):
+    from lipflow.win import app
+    from lipflow.languages import RawTranscript
+    tray = app.Lipflow.__new__(app.Lipflow)
+    tray.opts = app.Options(lang=lang)
+    tray.settings = {"whisper": True}
+    tray.av_reader = object()
+    tray.onboarding = None
+    tray.cleaner = RawTranscript(lang)
+    tray.hud = types.SimpleNamespace(show=lambda *args: None)
+    tray.ui = lambda fn, *args: None
+    monkeypatch.setattr(app, "LipReader", lambda beam_size, lang: types.SimpleNamespace(
+        warmup=lambda: None, enc_device="cpu"))
+    tray._load()
+    assert not tray.whisper_on
+    assert tray.settings == {"whisper": True}
