@@ -26,6 +26,7 @@
 		AC9E1E61EDC4E8DC4144E846 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 95020BB134CB0E7527AAB91A /* AVFoundation.framework */; };
 		AD8727740C59DAE4640FAE13 /* reference.json in Resources */ = {isa = PBXBuildFile; fileRef = 54FFDE980DF0DCDDE31F195A /* reference.json */; };
 		C43F52AABA98ABEA1BFD7A28 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D445C5D9B8D8C1188F5789E /* Camera.swift */; };
+		C93692EBD94F812921EA517B /* HeadphoneTrigger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C765876D33B71590604A67 /* HeadphoneTrigger.swift */; };
 		DDD8007361C3F4AF16332865 /* libc++.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A154D110B0CA8FE131233B1 /* libc++.tbd */; };
 		E0D0240A4CC1B70305C1B01C /* ROI.mm in Sources */ = {isa = PBXBuildFile; fileRef = FE9FFC027337EBFC0647B39C /* ROI.mm */; };
 		F670A6C30F5A8B1900C9FA0C /* Decode.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08B9A1B06DE91830B7D7AA9 /* Decode.swift */; };
@@ -58,6 +59,7 @@
 		537CE02E10F7633C848C3930 /* CoreMedia.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMedia.framework; path = System/Library/Frameworks/CoreMedia.framework; sourceTree = SDKROOT; };
 		54FFDE980DF0DCDDE31F195A /* reference.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = reference.json; sourceTree = "<group>"; };
 		55026585E88648BB5ED74925 /* VisualCTC.mlpackage */ = {isa = PBXFileReference; path = VisualCTC.mlpackage; sourceTree = "<group>"; };
+		61C765876D33B71590604A67 /* HeadphoneTrigger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadphoneTrigger.swift; sourceTree = "<group>"; };
 		620A624F35E4D4137B1B1E95 /* sample.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = sample.json; sourceTree = "<group>"; };
 		719304E5C7D1670AC974F87F /* sample.roi */ = {isa = PBXFileReference; path = sample.roi; sourceTree = "<group>"; };
 		8A154D110B0CA8FE131233B1 /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "usr/lib/libc++.tbd"; sourceTree = SDKROOT; };
@@ -142,6 +144,7 @@
 				C6EE0F96CE535B27A3839409 /* Bridging.h */,
 				1D445C5D9B8D8C1188F5789E /* Camera.swift */,
 				F08B9A1B06DE91830B7D7AA9 /* Decode.swift */,
+				61C765876D33B71590604A67 /* HeadphoneTrigger.swift */,
 				E9D7FB78F517D509BFCB0656 /* LipflowApp.swift */,
 				98DE1FA87C801F15286E5720 /* ModelStore.swift */,
 				A8DF2DCC76BBEA3CC0127992 /* ROI.h */,
@@ -258,7 +261,17 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					33F416174163ECADF29AD681 = {
+						DevelopmentTeam = JUBFND4JUY;
+						ProvisioningStyle = Automatic;
 						TestTargetID = 8143C108CD3A5090C028C4E9;
+					};
+					70E0B15EE89EB5511E0A5D96 = {
+						DevelopmentTeam = JUBFND4JUY;
+						ProvisioningStyle = Automatic;
+					};
+					8143C108CD3A5090C028C4E9 = {
+						DevelopmentTeam = JUBFND4JUY;
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -336,6 +349,7 @@
 			files = (
 				C43F52AABA98ABEA1BFD7A28 /* Camera.swift in Sources */,
 				F670A6C30F5A8B1900C9FA0C /* Decode.swift in Sources */,
+				C93692EBD94F812921EA517B /* HeadphoneTrigger.swift in Sources */,
 				3F36F86BF35605D0311E9BAE /* LipflowApp.swift in Sources */,
 				3B85B436379749EBAA10CE28 /* ModelStore.swift in Sources */,
 				E0D0240A4CC1B70305C1B01C /* ROI.mm in Sources */,
@@ -364,8 +378,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Lipflow reads silent speech from your lips. Video stays on your device.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Experimental AirPods motion can trigger foreground recording when enabled.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -413,9 +430,11 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = JUBFND4JUY;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -427,6 +446,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -443,8 +463,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Lipflow reads silent speech from your lips. Video stays on your device.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Experimental AirPods motion can trigger foreground recording when enabled.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -560,9 +583,11 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = JUBFND4JUY;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -580,6 +605,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

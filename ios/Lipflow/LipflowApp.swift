@@ -7,20 +7,47 @@ import UniformTypeIdentifiers
     static let shared = Flow()
     @Published var recording = false
     @Published var busy = false
-    @Published var message = "Hold, mouth your words, release."
+    @Published var message = "Tap Record, mouth your words, then tap Stop."
     @Published var text = ""
     @Published var ready = false
     @Published var personal = false
+    @Published var experimentalMotion = false
+    private let motion = HeadphoneTrigger()
+    private var lastClip: (Data, Int)?
+    func updateMotion() {
+        motion.onCapture = { [weak self] start in
+            guard let self else { return }
+            if start { self.begin() } else { self.stop() }
+        }
+        if experimentalMotion && ready {
+            if !motion.start() { message = "Compatible AirPods motion is unavailable." }
+        } else { motion.stop() }
+    }
+    var hasClip: Bool { lastClip != nil }
+    func saveClip() {
+        guard let (data, count) = lastClip else { return }
+        do {
+            let directory = URL.documentsDirectory.appendingPathComponent("Evaluation/" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            do {
+                try data.write(to: directory.appendingPathComponent("clip.roi"), options: .atomic)
+                let metadata: [String: Any] = ["createdAt": ISO8601DateFormatter().string(from: Date()), "transcript": text,
+                    "frames": count, "width": 96, "height": 96, "fps": 25, "format": "uint8 grayscale THW", "model": personal ? "personal" : "stock-int8", "decoder": "greedy-ctc", "inputCrop": 88, "cropOffset": 4]
+                try JSONSerialization.data(withJSONObject: metadata, options: [.prettyPrinted, .sortedKeys]).write(to: directory.appendingPathComponent("transcript.json"), options: .atomic)
+            } catch { try? FileManager.default.removeItem(at: directory); throw error }
+            message = "Saved in Files → On My iPhone → Lipflow → Evaluation."
+        } catch { message = error.localizedDescription }
+    }
     let camera = Camera(), model = ModelStore()
     private var recordingLimit: Task<Void, Never>?
     func prepare(autoRecord: Bool = false) {
         camera.status = { [weak self] value in Task { @MainActor in self?.message = value } }
         camera.limitReached = { Task { @MainActor in self.stop() } }
-        camera.start { ok in Task { @MainActor in self.ready = ok; if ok && autoRecord { self.begin() } } }
+        camera.start { ok in Task { @MainActor in self.ready = ok; self.updateMotion(); if ok && autoRecord { self.begin() } } }
     }
     func begin() {
         guard ready, !busy, !recording else { return }
-        recording = true; message = "Mouth naturally. Release when finished."; camera.begin()
+        lastClip = nil; recording = true; message = "Mouth naturally. Tap Stop when finished."; camera.begin()
         recordingLimit?.cancel()
         recordingLimit = Task {
             try? await Task.sleep(for: .seconds(10))
@@ -34,6 +61,7 @@ import UniformTypeIdentifiers
             Task {
                 do {
                     let (crops,count) = try result.get()
+                    self.lastClip = (crops, count)
                     let result = try await self.model.infer(crops: crops, count: count)
                     self.text = result
                     if !result.isEmpty { UIPasteboard.general.string = result }
@@ -56,7 +84,7 @@ import UniformTypeIdentifiers
             busy = false
         }
     }
-    func suspend() { recordingLimit?.cancel(); recording = false; ready = false; camera.cancel() }
+    func suspend() { motion.onCapture = nil; motion.stop(); recordingLimit?.cancel(); recording = false; ready = false; camera.cancel() }
     func startFromIntent() { prepare(autoRecord: true) }
 }
 
@@ -107,15 +135,13 @@ struct ContentView: View {
                         VStack { Spacer(); Text(flow.recording ? "● RECORDING · 10 SEC MAX" : "PRIVATE BY DESIGN").font(.caption2.bold()).padding(10).background(.ultraThinMaterial, in: Capsule()).padding() }
                     }.frame(height: 250)
                     Text(flow.message).font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 40, alignment: .leading).accessibilityIdentifier("status")
-                    Text(flow.recording ? "Release to finish" : "Hold to mouth")
-                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 23)
+                    Button(flow.recording ? "Stop recording" : "Record") {
+                        if flow.recording { flow.stop() } else { flow.begin() }
+                    }.font(.headline).frame(maxWidth: .infinity).padding(.vertical, 23)
                         .background(flow.recording ? Color.red : pink, in: Capsule()).foregroundStyle(.white)
-                        .contentShape(Capsule())
-                        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in flow.begin() }.onEnded { _ in flow.stop() })
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { if flow.recording { flow.stop() } else { flow.begin() } }
-                        .opacity(flow.ready && !flow.busy ? 1 : 0.5)
-                    if flow.recording { Button("Stop recording", action: flow.stop).frame(maxWidth: .infinity) }
+                        .disabled(!flow.ready || flow.busy)
+                    Button("Save clip + transcript for evaluation", action: flow.saveClip)
+                        .disabled(flow.recording || flow.busy || !flow.hasClip)
                     if flow.busy { ProgressView().frame(maxWidth: .infinity) }
                     VStack(alignment: .leading, spacing: 10) {
                         HStack { Text("TRANSCRIPT").font(.caption.bold()); Spacer(); Button("Copy") { UIPasteboard.general.string = flow.text }.disabled(flow.text.isEmpty) }
@@ -140,6 +166,12 @@ struct ContentView: View {
                             Button("Use stock model") { Task { do { try await flow.model.reset(); flow.personal = false; flow.message = "Stock model selected." } catch { flow.message = error.localizedDescription } } }
                         }
                         Section("Action Button & Shortcuts") { Text("Choose Shortcuts → Record with Lipflow. It opens this app and records for up to 10 seconds. Tap Stop to finish sooner. Camera permission is required on first use.") }
+                        Section("Experimental AirPods motion") {
+                            Toggle("Enable motion capture this session", isOn: $flow.experimentalMotion)
+                                .onChange(of: flow.experimentalMotion) { _, _ in flow.updateMotion() }
+                            Text("Off by default. Foreground only. Head turns, walking and chewing may trigger recording. This is not a speech detector.")
+                        }
+                        Section("Saved evaluation clips") { Text("Save after recording to keep the aligned grayscale mouth clip and your edited transcript locally. Copy or delete Evaluation folders in Files. Clips contain mouth images at 25 fps, not audio or full-face video.") }
                         Section("Text in other apps") { Text("Successful results copy automatically. Switch to another app and paste. iOS keyboard extensions cannot use the camera.") }
                     }.navigationTitle("Setup").toolbar { Button("Done") { showSetup = false } }
                 }.presentationDetents([.large])

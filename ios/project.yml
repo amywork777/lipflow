@@ -14,7 +14,10 @@ settings:
     SWIFT_VERSION: '5.0'
     ARCHS: arm64
     CLANG_CXX_LANGUAGE_STANDARD: c++17
-    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: JUBFND4JUY
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
 targets:
   Lipflow:
     type: application
@@ -41,6 +44,9 @@ targets:
         TARGETED_DEVICE_FAMILY: '1,2'
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSCameraUsageDescription: Lipflow reads silent speech from your lips. Video stays on your device.
+        INFOPLIST_KEY_NSMotionUsageDescription: Experimental AirPods motion can trigger foreground recording when enabled.
+        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
