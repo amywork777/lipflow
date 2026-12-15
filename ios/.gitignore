@@ -1,0 +1,8 @@
+.venv/
+DerivedData/
+Vendor/
+Lipflow/Resources/*.mlpackage/
+Lipflow/Resources/*.task
+*.xcuserstate
+xcuserdata/
+reports/*.log

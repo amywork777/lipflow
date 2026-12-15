@@ -1,0 +1,666 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		13600044C109E439E3DB24FE /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 317F51EF71D9B27772A8113A /* Accelerate.framework */; };
+		3B85B436379749EBAA10CE28 /* ModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98DE1FA87C801F15286E5720 /* ModelStore.swift */; };
+		3F36F86BF35605D0311E9BAE /* LipflowApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9D7FB78F517D509BFCB0656 /* LipflowApp.swift */; };
+		41F1651366200FF3EB986D64 /* face_landmarker.task in Resources */ = {isa = PBXBuildFile; fileRef = A17F030E2FEED0EC333A0D65 /* face_landmarker.task */; };
+		45C7262B96C890F48BBEC2FB /* tokens.json in Resources */ = {isa = PBXBuildFile; fileRef = 091E4A686DC340ACE7C5AFD9 /* tokens.json */; };
+		67F9B7252A4481343AD535EA /* CoreMedia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 537CE02E10F7633C848C3930 /* CoreMedia.framework */; };
+		69F0AA261B8D6314A62FC482 /* sample.json in Resources */ = {isa = PBXBuildFile; fileRef = 620A624F35E4D4137B1B1E95 /* sample.json */; };
+		76C10FC20D2D0512E617CD57 /* VisualCTC.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = 55026585E88648BB5ED74925 /* VisualCTC.mlpackage */; };
+		869AE6E0299DBD6F6760C372 /* MediaPipeTasksVision in Frameworks */ = {isa = PBXBuildFile; productRef = 9C9182772883DD636C7ABD26 /* MediaPipeTasksVision */; };
+		87181E402A98B59E6337A331 /* roi-fixture.json in Resources */ = {isa = PBXBuildFile; fileRef = A6CF1C99D215E6ABA229E677 /* roi-fixture.json */; };
+		925FFA44CB410B4AF58AD3D6 /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03839F6F746407D6454685A4 /* CoreVideo.framework */; };
+		997AAE1F2A15C0910A3C393A /* expected.bin in Resources */ = {isa = PBXBuildFile; fileRef = C8F368805D16F70ECE24E163 /* expected.bin */; };
+		9C53C70F6D78BEAB66E9266B /* OpenCV in Frameworks */ = {isa = PBXBuildFile; productRef = 9BF2936385A20D352D2C1F33 /* OpenCV */; };
+		A2F3A27FFB47BE6F97C4A343 /* LipflowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D6E5567BB395215D167EBDB /* LipflowTests.swift */; };
+		A3A7602A5B83E8E923D684FB /* LipflowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D323AB189F629A9E130C3CF6 /* LipflowUITests.swift */; };
+		A4993081A735B178D5EB440A /* sample.roi in Resources */ = {isa = PBXBuildFile; fileRef = 719304E5C7D1670AC974F87F /* sample.roi */; };
+		AC9E1E61EDC4E8DC4144E846 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 95020BB134CB0E7527AAB91A /* AVFoundation.framework */; };
+		AD8727740C59DAE4640FAE13 /* reference.json in Resources */ = {isa = PBXBuildFile; fileRef = 54FFDE980DF0DCDDE31F195A /* reference.json */; };
+		C43F52AABA98ABEA1BFD7A28 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D445C5D9B8D8C1188F5789E /* Camera.swift */; };
+		DDD8007361C3F4AF16332865 /* libc++.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A154D110B0CA8FE131233B1 /* libc++.tbd */; };
+		E0D0240A4CC1B70305C1B01C /* ROI.mm in Sources */ = {isa = PBXBuildFile; fileRef = FE9FFC027337EBFC0647B39C /* ROI.mm */; };
+		F670A6C30F5A8B1900C9FA0C /* Decode.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08B9A1B06DE91830B7D7AA9 /* Decode.swift */; };
+		FF8CA406BE5CA3781ADFE70A /* gray.bin in Resources */ = {isa = PBXBuildFile; fileRef = C57B154A202C17E8488DEE9B /* gray.bin */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		3DC07D0A0AD67CAB76FC16B9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D0FA22799D80F36EB6201A79 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8143C108CD3A5090C028C4E9;
+			remoteInfo = Lipflow;
+		};
+		5979004B0C72921EFA345BDF /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D0FA22799D80F36EB6201A79 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8143C108CD3A5090C028C4E9;
+			remoteInfo = Lipflow;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		03839F6F746407D6454685A4 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
+		091E4A686DC340ACE7C5AFD9 /* tokens.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = tokens.json; sourceTree = "<group>"; };
+		1D445C5D9B8D8C1188F5789E /* Camera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
+		317F51EF71D9B27772A8113A /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
+		3D6E5567BB395215D167EBDB /* LipflowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LipflowTests.swift; sourceTree = "<group>"; };
+		537CE02E10F7633C848C3930 /* CoreMedia.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMedia.framework; path = System/Library/Frameworks/CoreMedia.framework; sourceTree = SDKROOT; };
+		54FFDE980DF0DCDDE31F195A /* reference.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = reference.json; sourceTree = "<group>"; };
+		55026585E88648BB5ED74925 /* VisualCTC.mlpackage */ = {isa = PBXFileReference; path = VisualCTC.mlpackage; sourceTree = "<group>"; };
+		620A624F35E4D4137B1B1E95 /* sample.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = sample.json; sourceTree = "<group>"; };
+		719304E5C7D1670AC974F87F /* sample.roi */ = {isa = PBXFileReference; path = sample.roi; sourceTree = "<group>"; };
+		8A154D110B0CA8FE131233B1 /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "usr/lib/libc++.tbd"; sourceTree = SDKROOT; };
+		95020BB134CB0E7527AAB91A /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		98DE1FA87C801F15286E5720 /* ModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelStore.swift; sourceTree = "<group>"; };
+		A17F030E2FEED0EC333A0D65 /* face_landmarker.task */ = {isa = PBXFileReference; path = face_landmarker.task; sourceTree = "<group>"; };
+		A6CF1C99D215E6ABA229E677 /* roi-fixture.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "roi-fixture.json"; sourceTree = "<group>"; };
+		A8DF2DCC76BBEA3CC0127992 /* ROI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ROI.h; sourceTree = "<group>"; };
+		BEAB2E6F1298BEA181569B9A /* Lipflow.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Lipflow.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C57B154A202C17E8488DEE9B /* gray.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = gray.bin; sourceTree = "<group>"; };
+		C6EE0F96CE535B27A3839409 /* Bridging.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Bridging.h; sourceTree = "<group>"; };
+		C8F368805D16F70ECE24E163 /* expected.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = expected.bin; sourceTree = "<group>"; };
+		D323AB189F629A9E130C3CF6 /* LipflowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LipflowUITests.swift; sourceTree = "<group>"; };
+		DF301E121E7E29020B01301B /* LipflowTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LipflowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E9D7FB78F517D509BFCB0656 /* LipflowApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LipflowApp.swift; sourceTree = "<group>"; };
+		F08B9A1B06DE91830B7D7AA9 /* Decode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Decode.swift; sourceTree = "<group>"; };
+		F32709AAB59A15F3BE35E071 /* MediaPipeBinary */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaPipeBinary; path = MediaPipeBinary; sourceTree = SOURCE_ROOT; };
+		F5E79FD68514B17797D7AD14 /* LipflowUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LipflowUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FE9FFC027337EBFC0647B39C /* ROI.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = ROI.mm; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F7352A48D038D56286AC9146 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				869AE6E0299DBD6F6760C372 /* MediaPipeTasksVision in Frameworks */,
+				9C53C70F6D78BEAB66E9266B /* OpenCV in Frameworks */,
+				13600044C109E439E3DB24FE /* Accelerate.framework in Frameworks */,
+				AC9E1E61EDC4E8DC4144E846 /* AVFoundation.framework in Frameworks */,
+				67F9B7252A4481343AD535EA /* CoreMedia.framework in Frameworks */,
+				925FFA44CB410B4AF58AD3D6 /* CoreVideo.framework in Frameworks */,
+				DDD8007361C3F4AF16332865 /* libc++.tbd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		21900B4C8AD7A7CF22129B28 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				317F51EF71D9B27772A8113A /* Accelerate.framework */,
+				95020BB134CB0E7527AAB91A /* AVFoundation.framework */,
+				537CE02E10F7633C848C3930 /* CoreMedia.framework */,
+				03839F6F746407D6454685A4 /* CoreVideo.framework */,
+				8A154D110B0CA8FE131233B1 /* libc++.tbd */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		4F1650C3554DFBD9D25B8D72 /* LipflowUITests */ = {
+			isa = PBXGroup;
+			children = (
+				D323AB189F629A9E130C3CF6 /* LipflowUITests.swift */,
+			);
+			path = LipflowUITests;
+			sourceTree = "<group>";
+		};
+		6640B7EFF0624F2E5E7F154F /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				F32709AAB59A15F3BE35E071 /* MediaPipeBinary */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		78D46B3148E2EF99BA2E2EC3 /* LipflowTests */ = {
+			isa = PBXGroup;
+			children = (
+				C8F368805D16F70ECE24E163 /* expected.bin */,
+				C57B154A202C17E8488DEE9B /* gray.bin */,
+				3D6E5567BB395215D167EBDB /* LipflowTests.swift */,
+				A6CF1C99D215E6ABA229E677 /* roi-fixture.json */,
+			);
+			path = LipflowTests;
+			sourceTree = "<group>";
+		};
+		8654BD2480D66BBC65176D27 /* Lipflow */ = {
+			isa = PBXGroup;
+			children = (
+				C6EE0F96CE535B27A3839409 /* Bridging.h */,
+				1D445C5D9B8D8C1188F5789E /* Camera.swift */,
+				F08B9A1B06DE91830B7D7AA9 /* Decode.swift */,
+				E9D7FB78F517D509BFCB0656 /* LipflowApp.swift */,
+				98DE1FA87C801F15286E5720 /* ModelStore.swift */,
+				A8DF2DCC76BBEA3CC0127992 /* ROI.h */,
+				FE9FFC027337EBFC0647B39C /* ROI.mm */,
+			);
+			path = Lipflow;
+			sourceTree = "<group>";
+		};
+		90B217D07A6306B0353FB907 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BEAB2E6F1298BEA181569B9A /* Lipflow.app */,
+				DF301E121E7E29020B01301B /* LipflowTests.xctest */,
+				F5E79FD68514B17797D7AD14 /* LipflowUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9BC390669B858454B8F1567A = {
+			isa = PBXGroup;
+			children = (
+				8654BD2480D66BBC65176D27 /* Lipflow */,
+				78D46B3148E2EF99BA2E2EC3 /* LipflowTests */,
+				4F1650C3554DFBD9D25B8D72 /* LipflowUITests */,
+				6640B7EFF0624F2E5E7F154F /* Packages */,
+				E976A48DC0DA186EEC85F2CF /* Resources */,
+				21900B4C8AD7A7CF22129B28 /* Frameworks */,
+				90B217D07A6306B0353FB907 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E976A48DC0DA186EEC85F2CF /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A17F030E2FEED0EC333A0D65 /* face_landmarker.task */,
+				54FFDE980DF0DCDDE31F195A /* reference.json */,
+				620A624F35E4D4137B1B1E95 /* sample.json */,
+				719304E5C7D1670AC974F87F /* sample.roi */,
+				091E4A686DC340ACE7C5AFD9 /* tokens.json */,
+				55026585E88648BB5ED74925 /* VisualCTC.mlpackage */,
+			);
+			name = Resources;
+			path = Lipflow/Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		33F416174163ECADF29AD681 /* LipflowUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4888BF0B5C0C13E95471897F /* Build configuration list for PBXNativeTarget "LipflowUITests" */;
+			buildPhases = (
+				26EC3E188A9A6BD6632666DC /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				917959C2A7D143AA13B94A9D /* PBXTargetDependency */,
+			);
+			name = LipflowUITests;
+			packageProductDependencies = (
+			);
+			productName = LipflowUITests;
+			productReference = F5E79FD68514B17797D7AD14 /* LipflowUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		70E0B15EE89EB5511E0A5D96 /* LipflowTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5E558B3813F14BBB03658FF /* Build configuration list for PBXNativeTarget "LipflowTests" */;
+			buildPhases = (
+				0D355B04EE957B464B173FFF /* Sources */,
+				01A45584A88B4217F0EA6FEB /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D4ED756ADFA1B6CB8C64F532 /* PBXTargetDependency */,
+			);
+			name = LipflowTests;
+			packageProductDependencies = (
+			);
+			productName = LipflowTests;
+			productReference = DF301E121E7E29020B01301B /* LipflowTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		8143C108CD3A5090C028C4E9 /* Lipflow */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6CDF44278B96A423E6A956A1 /* Build configuration list for PBXNativeTarget "Lipflow" */;
+			buildPhases = (
+				9061D67AF39D67E07000B33C /* Sources */,
+				B73CCDEE936CF8C602480569 /* Resources */,
+				F7352A48D038D56286AC9146 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Lipflow;
+			packageProductDependencies = (
+				9C9182772883DD636C7ABD26 /* MediaPipeTasksVision */,
+				9BF2936385A20D352D2C1F33 /* OpenCV */,
+			);
+			productName = Lipflow;
+			productReference = BEAB2E6F1298BEA181569B9A /* Lipflow.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D0FA22799D80F36EB6201A79 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					33F416174163ECADF29AD681 = {
+						TestTargetID = 8143C108CD3A5090C028C4E9;
+					};
+				};
+			};
+			buildConfigurationList = 957737960F01D6BE9B03E230 /* Build configuration list for PBXProject "Lipflow" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 9BC390669B858454B8F1567A;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				461C5B539DDCCBD4CC75A935 /* XCRemoteSwiftPackageReference "opencv-spm" */,
+				45A5BACA91C2A36DA469CF66 /* XCLocalSwiftPackageReference "MediaPipeBinary" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 90B217D07A6306B0353FB907 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				8143C108CD3A5090C028C4E9 /* Lipflow */,
+				70E0B15EE89EB5511E0A5D96 /* LipflowTests */,
+				33F416174163ECADF29AD681 /* LipflowUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		01A45584A88B4217F0EA6FEB /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				997AAE1F2A15C0910A3C393A /* expected.bin in Resources */,
+				FF8CA406BE5CA3781ADFE70A /* gray.bin in Resources */,
+				87181E402A98B59E6337A331 /* roi-fixture.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B73CCDEE936CF8C602480569 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				76C10FC20D2D0512E617CD57 /* VisualCTC.mlpackage in Resources */,
+				41F1651366200FF3EB986D64 /* face_landmarker.task in Resources */,
+				AD8727740C59DAE4640FAE13 /* reference.json in Resources */,
+				69F0AA261B8D6314A62FC482 /* sample.json in Resources */,
+				A4993081A735B178D5EB440A /* sample.roi in Resources */,
+				45C7262B96C890F48BBEC2FB /* tokens.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0D355B04EE957B464B173FFF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A2F3A27FFB47BE6F97C4A343 /* LipflowTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		26EC3E188A9A6BD6632666DC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A3A7602A5B83E8E923D684FB /* LipflowUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9061D67AF39D67E07000B33C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C43F52AABA98ABEA1BFD7A28 /* Camera.swift in Sources */,
+				F670A6C30F5A8B1900C9FA0C /* Decode.swift in Sources */,
+				3F36F86BF35605D0311E9BAE /* LipflowApp.swift in Sources */,
+				3B85B436379749EBAA10CE28 /* ModelStore.swift in Sources */,
+				E0D0240A4CC1B70305C1B01C /* ROI.mm in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		917959C2A7D143AA13B94A9D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8143C108CD3A5090C028C4E9 /* Lipflow */;
+			targetProxy = 5979004B0C72921EFA345BDF /* PBXContainerItemProxy */;
+		};
+		D4ED756ADFA1B6CB8C64F532 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8143C108CD3A5090C028C4E9 /* Lipflow */;
+			targetProxy = 3DC07D0A0AD67CAB76FC16B9 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		070DB673A0A47C4287B9E162 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Lipflow reads silent speech from your lips. Video stays on your device.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.amywork.lipflow.prototype;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = Lipflow/Bridging.h;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		20E446500EF22468D73E7D12 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		2DB9A528FC5487D183D0BC61 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Lipflow reads silent speech from your lips. Video stays on your device.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.amywork.lipflow.prototype;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = Lipflow/Bridging.h;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		37064277C3417013133A72F5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.amywork.lipflow.LipflowTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lipflow.app/Lipflow";
+			};
+			name = Release;
+		};
+		865CC734E1FC24630B67CCDE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.amywork.lipflow.LipflowUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Lipflow;
+			};
+			name = Release;
+		};
+		A5182644DC35E0BE8618C4B0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.amywork.lipflow.LipflowUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Lipflow;
+			};
+			name = Debug;
+		};
+		BED9B152B24B396872A9904D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.amywork.lipflow.LipflowTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lipflow.app/Lipflow";
+			};
+			name = Debug;
+		};
+		EC5F187F54901BF7C057AFD8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4888BF0B5C0C13E95471897F /* Build configuration list for PBXNativeTarget "LipflowUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5182644DC35E0BE8618C4B0 /* Debug */,
+				865CC734E1FC24630B67CCDE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6CDF44278B96A423E6A956A1 /* Build configuration list for PBXNativeTarget "Lipflow" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2DB9A528FC5487D183D0BC61 /* Debug */,
+				070DB673A0A47C4287B9E162 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		957737960F01D6BE9B03E230 /* Build configuration list for PBXProject "Lipflow" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EC5F187F54901BF7C057AFD8 /* Debug */,
+				20E446500EF22468D73E7D12 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A5E558B3813F14BBB03658FF /* Build configuration list for PBXNativeTarget "LipflowTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BED9B152B24B396872A9904D /* Debug */,
+				37064277C3417013133A72F5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		45A5BACA91C2A36DA469CF66 /* XCLocalSwiftPackageReference "MediaPipeBinary" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = MediaPipeBinary;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		461C5B539DDCCBD4CC75A935 /* XCRemoteSwiftPackageReference "opencv-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/yeatse/opencv-spm.git";
+			requirement = {
+				kind = exactVersion;
+				version = 4.10.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		9BF2936385A20D352D2C1F33 /* OpenCV */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 461C5B539DDCCBD4CC75A935 /* XCRemoteSwiftPackageReference "opencv-spm" */;
+			productName = OpenCV;
+		};
+		9C9182772883DD636C7ABD26 /* MediaPipeTasksVision */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MediaPipeTasksVision;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = D0FA22799D80F36EB6201A79 /* Project object */;
+}

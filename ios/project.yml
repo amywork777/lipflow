@@ -1,0 +1,71 @@
+name: Lipflow
+options:
+  bundleIdPrefix: com.amywork.lipflow
+  deploymentTarget:
+    iOS: '17.0'
+packages:
+  OpenCV:
+    url: https://github.com/yeatse/opencv-spm.git
+    exactVersion: 4.10.0
+  MediaPipe:
+    path: MediaPipeBinary
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    ARCHS: arm64
+    CLANG_CXX_LANGUAGE_STANDARD: c++17
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  Lipflow:
+    type: application
+    platform: iOS
+    sources:
+      - path: Lipflow
+        excludes: [Resources]
+      - path: Lipflow/Resources
+        buildPhase: resources
+    dependencies:
+      - package: MediaPipe
+        product: MediaPipeTasksVision
+      - package: OpenCV
+        product: OpenCV
+      - sdk: Accelerate.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+      - sdk: libc++.tbd
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.amywork.lipflow.prototype
+        SWIFT_OBJC_BRIDGING_HEADER: Lipflow/Bridging.h
+        TARGETED_DEVICE_FAMILY: '1,2'
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSCameraUsageDescription: Lipflow reads silent speech from your lips. Video stays on your device.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+  LipflowTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [LipflowTests]
+    dependencies:
+      - target: Lipflow
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  LipflowUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [LipflowUITests]
+    dependencies:
+      - target: Lipflow
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Lipflow:
+    build:
+      targets:
+        Lipflow: all
+    test:
+      targets: [LipflowTests, LipflowUITests]

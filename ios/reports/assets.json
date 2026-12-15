@@ -1,0 +1,22 @@
+{
+  "models/vsr/model.pth": {
+    "sha256": "e740cef369abeabd0ba2c18e37a0661342e1d94d432d6caa77755a11821d8fe3",
+    "bytes": 1001908942
+  },
+  "models/vsr/model.json": {
+    "sha256": "e062e8c58579f54cb51087e639e674781189809905db4162efe0fe1325356d4f",
+    "bytes": 5512
+  },
+  "ios/Lipflow/Resources/VisualCTC.mlpackage/Data/com.apple.CoreML/weights/weight.bin": {
+    "sha256": "86558e31cbf6582faa456047ecbe4ae91bf7d1e8bb107fa91baf64c65bf77f70",
+    "bytes": 194269298
+  },
+  "ios/Lipflow/Resources/VisualCTC.mlpackage/Data/com.apple.CoreML/model.mlmodel": {
+    "sha256": "f53fa0a642a5047842df27cda5a5bc101f317e740e0ff3fea66bce3033ec4f8c",
+    "bytes": 447485
+  },
+  "ios/Lipflow/Resources/face_landmarker.task": {
+    "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+    "bytes": 3758596
+  }
+}
