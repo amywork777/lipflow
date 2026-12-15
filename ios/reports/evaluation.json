@@ -1,0 +1,200 @@
+[
+  {
+    "compute": "CPU_ONLY",
+    "fps": 25,
+    "crop_offset": 0,
+    "seconds": [
+      0.4395208328496665,
+      0.8514599159825593,
+      0.48931920784525573
+    ],
+    "text": "BORN NEW YORK CITY IN RAISED MOSTLY IN CHICAGO NACY DAVIS GRADUATED FROM SMITH COLLEGE IN ONE NINE HUNDRED FORTY THREE"
+  },
+  {
+    "compute": "CPU_ONLY",
+    "fps": 25,
+    "crop_offset": 4,
+    "seconds": [
+      0.4970780841540545,
+      0.5617041250225157,
+      0.5905197921674699
+    ],
+    "text": "JOINED NEW YORK CITY IN RAISED MOSTLY IN CHICAGO NACY DAVIS GRADUATED FROM SMITH COLLEGE IN ONE NINE HUNDRED FORTY THREE"
+  },
+  {
+    "compute": "CPU_ONLY",
+    "fps": 25,
+    "crop_offset": 8,
+    "seconds": [
+      0.32409879192709923,
+      0.420683000003919,
+      0.5135661249514669
+    ],
+    "text": "BORN NEW YORK CITY AND RAISED MOSTLY IN CHICAGO NACY DAVIS GRADUATED FROM SMITH COLLEGE IN ONE NINE HUNDRED FORTY THREE"
+  },
+  {
+    "compute": "CPU_ONLY",
+    "fps": 20,
+    "crop_offset": 0,
+    "seconds": [
+      0.4321596659719944,
+      0.6241544999647886,
+      0.38231754186563194
+    ],
+    "text": "NEW YORK CITY AND RAISED MOSTLY CHICAGO NACY DAVIS GRADUATED FROM SMITHOLOGY ONE THOUSAND NINE HUNDRED FOR THREE"
+  },
+  {
+    "compute": "CPU_ONLY",
+    "fps": 20,
+    "crop_offset": 4,
+    "seconds": [
+      0.366035875165835,
+      0.3230106250848621,
+      0.5510700410231948
+    ],
+    "text": "NEW YORK CITY AND RAISED MOSTLY CHICAGO NACY DAVIS GRADUATED FROM SMITHOLOGY ONE THOUSAND NINE HUNDRED FOR THREE"
+  },
+  {
+    "compute": "CPU_ONLY",
+    "fps": 20,
+    "crop_offset": 8,
+    "seconds": [
+      0.49697812483645976,
+      0.5950256669893861,
+      0.6724773747846484
+    ],
+    "text": "NEW YORK CITY AND RAISED MOSTLY CHICAGO NACY DAVIS GRADUATED FROM SMITHOLOGY ONE THOUSAND NINE HUNDRED FOR THREE"
+  },
+  {
+    "compute": "CPU_ONLY",
+    "fps": 15,
+    "crop_offset": 0,
+    "seconds": [
+      0.40828999993391335,
+      0.2614130829460919,
+      0.3787981669884175
+    ],
+    "text": "NEW YORK CITY HE RAISED MOSTLY CHICAGO NACY DAS GRADUATED FROM HIS MYTHOLOGY IN ONE NINETE HUNDRED FOR THREE"
+  },
+  {
+    "compute": "CPU_ONLY",
+    "fps": 15,
+    "crop_offset": 4,
+    "seconds": [
+      0.2870851249899715,
+      0.27013904112391174,
+      0.2754721250385046
+    ],
+    "text": "NEW YORK CITY AND WEST MOSTLY IN CHICAGO NACY DAS GRADUATED FROM S MYTHOLOGY IN ONE NINETEEN FORTY THREE"
+  },
+  {
+    "compute": "CPU_ONLY",
+    "fps": 15,
+    "crop_offset": 8,
+    "seconds": [
+      0.44456858304329216,
+      0.3643054999411106,
+      0.48380820779129863
+    ],
+    "text": "NEW YORK CITY AND RAISED MOSTLY IN CHICAGO NACY DAS GRADUATED FROM S MYTHOLOGY IN ONE NINETE HUNDRED FORTY THREE"
+  },
+  {
+    "compute": "CPU_AND_NE",
+    "fps": 25,
+    "crop_offset": 0,
+    "seconds": [
+      0.4307156251743436,
+      0.45281587494537234,
+      0.5766529999673367
+    ],
+    "text": "BORN NEW YORK CITY IN RAISED MOSTLY IN CHICAGO NACY DAVIS GRADUATED FROM SMITH COLLEGE IN ONE NINE HUNDRED FORTY THREE"
+  },
+  {
+    "compute": "CPU_AND_NE",
+    "fps": 25,
+    "crop_offset": 4,
+    "seconds": [
+      0.6256500829476863,
+      0.541679915972054,
+      0.8143188329413533
+    ],
+    "text": "JOINED NEW YORK CITY IN RAISED MOSTLY IN CHICAGO NACY DAVIS GRADUATED FROM SMITH COLLEGE IN ONE NINE HUNDRED FORTY THREE"
+  },
+  {
+    "compute": "CPU_AND_NE",
+    "fps": 25,
+    "crop_offset": 8,
+    "seconds": [
+      0.41428679204545915,
+      0.6496602499391884,
+      0.6664998328778893
+    ],
+    "text": "BORN NEW YORK CITY AND RAISED MOSTLY IN CHICAGO NACY DAVIS GRADUATED FROM SMITH COLLEGE IN ONE NINE HUNDRED FORTY THREE"
+  },
+  {
+    "compute": "CPU_AND_NE",
+    "fps": 20,
+    "crop_offset": 0,
+    "seconds": [
+      0.43685412500053644,
+      0.6470945421606302,
+      0.46415158407762647
+    ],
+    "text": "NEW YORK CITY AND RAISED MOSTLY CHICAGO NACY DAVIS GRADUATED FROM SMITHOLOGY ONE THOUSAND NINE HUNDRED FOR THREE"
+  },
+  {
+    "compute": "CPU_AND_NE",
+    "fps": 20,
+    "crop_offset": 4,
+    "seconds": [
+      0.5905831248965114,
+      0.3504349170252681,
+      0.2222629999741912
+    ],
+    "text": "NEW YORK CITY AND RAISED MOSTLY CHICAGO NACY DAVIS GRADUATED FROM SMITHOLOGY ONE THOUSAND NINE HUNDRED FOR THREE"
+  },
+  {
+    "compute": "CPU_AND_NE",
+    "fps": 20,
+    "crop_offset": 8,
+    "seconds": [
+      0.23536683316342533,
+      0.2226344170048833,
+      0.34870204189792275
+    ],
+    "text": "NEW YORK CITY AND RAISED MOSTLY CHICAGO NACY DAVIS GRADUATED FROM SMITHOLOGY ONE THOUSAND NINE HUNDRED FOR THREE"
+  },
+  {
+    "compute": "CPU_AND_NE",
+    "fps": 15,
+    "crop_offset": 0,
+    "seconds": [
+      0.42712487489916384,
+      0.2322607501409948,
+      0.32404645811766386
+    ],
+    "text": "NEW YORK CITY HE RAISED MOSTLY CHICAGO NACY DAS GRADUATED FROM HIS MYTHOLOGY IN ONE NINETE HUNDRED FOR THREE"
+  },
+  {
+    "compute": "CPU_AND_NE",
+    "fps": 15,
+    "crop_offset": 4,
+    "seconds": [
+      0.301661292091012,
+      0.34656279208138585,
+      0.2864451250061393
+    ],
+    "text": "NEW YORK CITY AND WEST MOSTLY IN CHICAGO NACY DAS GRADUATED FROM S MYTHOLOGY IN ONE NINETEEN FORTY THREE"
+  },
+  {
+    "compute": "CPU_AND_NE",
+    "fps": 15,
+    "crop_offset": 8,
+    "seconds": [
+      0.2608199999667704,
+      0.37930550007149577,
+      0.24453575001098216
+    ],
+    "text": "NEW YORK CITY AND RAISED MOSTLY IN CHICAGO NACY DAS GRADUATED FROM S MYTHOLOGY IN ONE NINETE HUNDRED FORTY THREE"
+  }
+]

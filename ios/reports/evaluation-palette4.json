@@ -1,0 +1,24 @@
+[
+  {
+    "compute": "CPU_ONLY",
+    "fps": 25,
+    "crop_offset": 4,
+    "seconds": [
+      0.4174767918884754,
+      0.36939720809459686,
+      0.32162183290347457
+    ],
+    "text": "NEW YORK CITY AND RAISED MOSTLY IN CHICAGO NACY DAVIS GRADUATED FROM SMITH COLLEGE IN 1943 HE"
+  },
+  {
+    "compute": "CPU_AND_NE",
+    "fps": 25,
+    "crop_offset": 4,
+    "seconds": [
+      0.5482162081170827,
+      0.4268586249090731,
+      0.41859770892187953
+    ],
+    "text": "NEW YORK CITY AND RAISED MOSTLY IN CHICAGO NACY DAVIS GRADUATED FROM SMITH COLLEGE IN 1943 HE"
+  }
+]
