@@ -251,6 +251,42 @@ in the Lipflow menu → *Edit custom words*, one per line (`~/Library/Applicatio
 A guess that contains one of your words wins over the others and gets your capitalization, and
 the LLM is told about them.
 
+## Experimental language packs
+
+The Python app can try Spanish (`es`) and Mandarin (`zh-CN`) with camera-only
+models. Live mode uses the Windows or Linux tray. File mode also works on Mac.
+Both original checkpoint pairs produced transcripts on Mac from the Spanish
+and Mandarin clips in the [authors’ silent demo](https://github.com/mpc001/Visual_Speech_Recognition_for_Multiple_Languages/blob/master/doc/vsr_1.gif).
+This file-mode check confirms that the models load and decode. It doesn't
+measure accuracy or cover live capture. The Spanish model is general Spanish
+and has no published Rioplatense score.
+
+For research and evaluation, review the [upstream terms](https://github.com/mpc001/Visual_Speech_Recognition_for_Multiple_Languages/blob/master/LICENSE)
+and download the **visual-only** and **language model** archives from the
+[authors’ model table](https://github.com/mpc001/Visual_Speech_Recognition_for_Multiple_Languages#vsr-for-multiple-languages-models).
+Lipflow does not distribute these weights. After normal Python setup, copy
+`model.json` and `model.pth` from each extracted directory as follows.
+
+| Language | Visual directory → destination | Language model → destination |
+| --- | --- | --- |
+| Mandarin | `CMLR_V_WER8.0` → `models/zh-CN/vsr/` | `lm_zh` → `models/zh-CN/lm/` |
+| Spanish | `CMUMOSEAS_V_ES_WER44.5` → `models/es/vsr/` | `lm_es` → `models/es/lm/` |
+
+Keep the shared `models/face_landmarker.task`. The visual configuration supplies
+the ordered character list. Check the installation and try a short video
+before starting the tray. Substitute `es` for `zh-CN` for Spanish.
+
+```sh
+uv run lipflow doctor --lang zh-CN
+uv run lipflow file sample.mp4 --lang zh-CN
+uv run lipflow run --lang zh-CN
+```
+
+Doctor checks files and vocabulary metadata. Only decoding a video tests the
+weights. Packs return the raw transcript and skip whisper mode, English cleanup,
+practice, training and personal weights. Language selection lasts for this
+run only. Launching without `--lang` uses English.
+
 ## Using it
 
 | Do this | To |

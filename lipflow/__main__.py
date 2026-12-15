@@ -55,7 +55,11 @@ def main(argv=None):
     f.add_argument("--beam", type=int, default=10)
     f.add_argument("--cleanup", default="auto", choices=["auto", "claude", "codex", "local", "ollama", "basic", "none"])
 
-    sub.add_parser("doctor", help="check permissions, camera and model files")
+    from .languages import LANGUAGES
+    doctor_parser = sub.add_parser("doctor", help="check permissions, camera and model files")
+    for parser in (r, f, doctor_parser):
+        parser.add_argument("--lang", choices=LANGUAGES, default="en",
+                            help="experimental camera-only packs for Windows/Linux and video files")
     b = sub.add_parser("bench", help="measure accuracy and speed on the sample sentences (needs --samples)")
     b.add_argument("--beam", type=int, default=4, help="beam size (the app's default is 4)")
     b.add_argument("--limit", type=int, default=0, help="only the first N sentences")
@@ -91,12 +95,24 @@ def main(argv=None):
             sys.exit(1)
         sys.exit(0)
 
+    if cmd in ("run", "file") and args.lang != "en":
+        if cmd == "run" and not _desktop_tray():
+            p.error("Live language packs require Windows or Linux. Use lipflow file on Mac.")
+        if args.cleanup not in ("auto", "none"):
+            p.error("Language packs return raw text only. Omit --cleanup.")
+        from .languages import pack_config
+        from .vsr import MODELS
+        try:
+            pack_config(MODELS, args.lang)
+        except (OSError, ValueError) as exc:
+            p.error(str(exc))
+
     if cmd == "file":
         from .offline import transcribe_file
         from .vsr import LipReader
-        raw = transcribe_file(args.video, LipReader(beam_size=args.beam), args.start, args.end)
+        raw = transcribe_file(args.video, LipReader(beam_size=args.beam, lang=args.lang), args.start, args.end)
         print("raw:  ", raw)
-        if args.cleanup != "none":
+        if args.lang == "en" and args.cleanup != "none":
             from .cleanup import Cleaner
             c = Cleaner(args.cleanup)
             print(f"text:  {c([raw])}   [{c.describe()}]")
@@ -124,7 +140,7 @@ def main(argv=None):
         run(Options(onboard=True))
     elif cmd == "doctor":
         from .doctor import doctor
-        sys.exit(doctor())
+        sys.exit(doctor(args.lang))
     elif cmd == "bench":
         from .bench import run as bench
         try:
@@ -136,7 +152,8 @@ def main(argv=None):
         Options, run = _app()
         camera = int(args.camera) if args.camera.isdigit() else args.camera
         run(Options(key=args.key, beam=args.beam, backend=args.cleanup, camera=camera,
-                    paste=not args.copy_only, live_preview=not args.no_preview))
+                    paste=not args.copy_only, live_preview=not args.no_preview,
+                    **({"lang": args.lang} if _desktop_tray() else {})))
 
 
 if __name__ == "__main__":

@@ -22,6 +22,7 @@ from ..dictation import (
     HISTORY, JOIN_WINDOW, MAX_SECONDS, PREVIEW_EVERY, TAIL_SECONDS, clip_problem, keep_clip, load_settings,
     log_history, read_recording, rois_for, save_settings, train_on_face,
 )
+from ..languages import RawTranscript
 from ..paths import HOME
 from ..vsr import LipReader
 from .hotkey import DEFAULT_KEY, KEYS, PushToTalk
@@ -46,6 +47,7 @@ class Options:
     paste: bool = True
     live_preview: bool = True
     onboard: bool = False
+    lang: str = "en"
 
 
 def key_label(key: str) -> str:
@@ -64,7 +66,7 @@ class Lipflow:
         self.reader: LipReader | None = None
         # --cleanup wins for this run; otherwise what you last picked in the tray menu
         self.cleanup_choice = opts.backend if opts.backend != "auto" else self.settings.get("cleanup", "auto")
-        self.cleaner = Cleaner(self.cleanup_choice)
+        self.cleaner = Cleaner(self.cleanup_choice) if opts.lang == "en" else RawTranscript(opts.lang)
         self.jobs: "queue.Queue" = queue.Queue()
         self.session = 0          # bumps on every start/cancel so stale previews are dropped
         self.preview_busy = False
@@ -178,35 +180,37 @@ class Lipflow:
                         checked=lambda item: self.opts.key == name, radio=True)
 
         autostart = []
-        if sys.platform == "win32":
+        if sys.platform == "win32" and self.opts.lang == "en":
             autostart = [
                 Item("Start with Windows", lambda icon, item: self._toggle_autostart(),
                      checked=lambda item: self._autostart_enabled()),
                 Menu.SEPARATOR,
             ]
 
-        menu = Menu(
+        english = self.opts.lang == "en"
+        items = (
             Item(lambda item: self.state_text, None, enabled=False),
             Item(lambda item: f"Hold {self.key_name} to dictate, double-tap for hands-free", None, enabled=False),
             Item(lambda item: f"Cleanup: {self.cleaner.describe()}", None, enabled=False),
             Menu.SEPARATOR,
             Item("Copy last dictation", lambda icon, item: self.ui(self._copy_last)),
-            Item("Practice && train more…", lambda icon, item: self.ui(self.show_setup, "practice")),
-            Item("Run setup again…", lambda icon, item: self.ui(self.show_setup)),
+            Item("Practice && train more…", lambda icon, item: self.ui(self.show_setup, "practice")) if english else None,
+            Item("Run setup again…", lambda icon, item: self.ui(self.show_setup)) if english else None,
             Menu.SEPARATOR,
             Item("Camera", cam_menu),
-            Item("Cleanup", Menu(*[pick_cleanup(b) for b in CHOICES])),
+            Item("Cleanup", Menu(*[pick_cleanup(b) for b in CHOICES])) if english else None,
             Item("Push-to-talk key", Menu(*[pick_key(k) for k in KEYS])),
-            toggle("whisper", False, then=lambda: self.ui(self._whisper_changed)),
-            toggle("use_context"),
-            toggle("save_clips"),
+            toggle("whisper", False, then=lambda: self.ui(self._whisper_changed)) if english else None,
+            toggle("use_context") if english else None,
+            toggle("save_clips") if english else None,
             *autostart,
             Item("Open history", lambda icon, item: self._notepad(HISTORY)),
-            Item("Edit custom words…", lambda icon, item: self._edit_words()),
+            Item("Edit custom words…", lambda icon, item: self._edit_words()) if english else None,
             Item("Open log", lambda icon, item: self._notepad(LOG)),
             Menu.SEPARATOR,
             Item("Quit Lipflow", lambda icon, item: self.ui(self.quit)),
         )
+        menu = Menu(*(item for item in items if item is not None))
         self.icon = pystray.Icon("Lipflow", tray_image(False), "Lipflow", menu)
         threading.Thread(target=self.icon.run, name="lipflow-tray", daemon=True).start()
 
@@ -329,7 +333,7 @@ class Lipflow:
         self.hands_free = hands_free
         from ..context import Context, capture
         # the app you're typing into is in front right now
-        self.ctx = capture() if self.settings.get("use_context", True) else Context()
+        self.ctx = capture() if self.opts.lang == "en" and self.settings.get("use_context", True) else Context()
         rec = self.camera.start_recording()
         if self.whisper_on:
             self.mic.start()
@@ -441,15 +445,15 @@ class Lipflow:
 
     def _load(self):
         t = time.time()
-        self.reader = LipReader(beam_size=self.opts.beam)
+        self.reader = LipReader(beam_size=self.opts.beam, lang=self.opts.lang)
         self.reader.warmup()
         self.loading = False
         print(f"[lipflow] model ready in {time.time() - t:.1f}s "
               f"(encoder on {self.reader.enc_device}, cleanup: {self.cleaner.describe()})")
         self.ui(self._set_state, "Ready")
-        if self.settings.get("whisper"):
+        if self.opts.lang == "en" and self.settings.get("whisper"):
             self.jobs.put(("whisper",))
-        if self.opts.onboard or not self.settings.get("onboarded"):
+        if self.opts.lang == "en" and (self.opts.onboard or not self.settings.get("onboarded")):
             self.ui(self.hud.hide)
             self.ui(self.show_setup)
         else:
@@ -457,7 +461,8 @@ class Lipflow:
 
     @property
     def whisper_on(self) -> bool:
-        return bool(self.settings.get("whisper")) and self.av_reader is not None and self.onboarding is None
+        return (self.opts.lang == "en" and self.settings.get("whisper", False)
+                and self.av_reader is not None and self.onboarding is None)
 
     def _load_whisper(self):
         from .. import av
@@ -539,13 +544,14 @@ class Lipflow:
             self.ui(self.hud.show, "error", "Couldn't read that", "Try again, a little slower", 2.2)
             return
         out = text
-        if self.last_paste_at and time.time() - self.last_paste_at < JOIN_WINDOW:
+        if self.opts.lang != "zh-CN" and self.last_paste_at and time.time() - self.last_paste_at < JOIN_WINDOW:
             out = " " + text
         self.last_output = text
         self.last_paste_at = time.time()
         self.context.append(text)
         log_history(rec, candidates, text, t_all, self.cleaner.describe())
-        keep_clip(rois, candidates, text, self.settings)
+        if self.opts.lang == "en":
+            keep_clip(rois, candidates, text, self.settings)
         self.ui(paste_text if self.opts.paste else copy_text, out if self.opts.paste else text)
         self.ui(self.hud.show, "done", "Pasted" if self.opts.paste else "Copied", text, 2.4)
 

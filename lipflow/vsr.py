@@ -73,23 +73,34 @@ def pick_encoder_device(pref: str = "auto") -> torch.device:
 
 
 class LipReader:
-    def __init__(self, device: str = "auto", beam_size: int = 20, lm_weight: float = 0.3,
+    def __init__(self, device: str = "auto", beam_size: int = 20, lm_weight: float | None = None,
                  ctc_weight: float = 0.1, use_lm: bool = True, personal_weight: "float | None" = None,
-                 personal: bool = True):
+                 personal: bool = True, lang: str = "en"):
         # The 3D-conv + conformer encoder is 17x faster on the Apple GPU; beam search is
         # thousands of tiny ops and runs faster on CPU, so the two are split.
         self.enc_device = pick_encoder_device(device)
         self.device = torch.device("cuda") if self.enc_device.type == "cuda" else torch.device("cpu")
-        with open(os.path.join(MODELS, "vsr", "model.json"), "rb") as f:
-            confs = json.load(f)
-        args = argparse.Namespace(**(confs if isinstance(confs, dict) else confs[2]))
-        units = os.path.join(os.path.dirname(__file__), "unigram5000_units.txt")
-        self.token_list = ["<blank>"] + [l.split()[0] for l in open(units, encoding="utf-8").read().splitlines()] + ["<eos>"]
+        if lm_weight is None:
+            lm_weight = 0.4 if lang == "es" else 0.3
+        if lang == "en":
+            root = MODELS
+            with open(os.path.join(root, "vsr", "model.json"), "rb") as f:
+                confs = json.load(f)
+            args = argparse.Namespace(**(confs if isinstance(confs, dict) else confs[2]))
+            units = os.path.join(os.path.dirname(__file__), "unigram5000_units.txt")
+            with open(units, encoding="utf-8") as f:
+                self.token_list = ["<blank>"] + [line.split()[0] for line in f] + ["<eos>"]
+        else:
+            from .languages import pack_config
+            args = argparse.Namespace(**pack_config(MODELS, lang))
+            root = os.path.join(MODELS, lang)
+            self.token_list = args.char_list
+            personal = False
         odim = len(self.token_list)
 
         with _skip_init():
             self.model = E2E(odim, args)
-        _load_weights(self.model, os.path.join(MODELS, "vsr", "model.pth"))
+        _load_weights(self.model, os.path.join(root, "vsr", "model.pth"))
         # Your face: a fine-tuned copy of the visual model from onboarding (only the changed tensors)
         self.personal_vsr = False
         from .paths import PERSONAL_LM, PERSONAL_VSR
@@ -103,8 +114,8 @@ class LipReader:
         scorers = self.model.scorers()
         lm = None
         if use_lm and lm_weight > 0:
-            lm_path = os.path.join(MODELS, "lm", "model.pth")
-            lm_args = get_model_conf(lm_path, os.path.join(MODELS, "lm", "model.json"))
+            lm_path = os.path.join(root, "lm", "model.pth")
+            lm_args = get_model_conf(lm_path, os.path.join(root, "lm", "model.json"))
             lm_class = dynamic_import_lm(getattr(lm_args, "model_module", "default"), lm_args.backend)
             with _skip_init():
                 lm = lm_class(odim, lm_args)
@@ -128,7 +139,8 @@ class LipReader:
         self.beam = BatchBeamSearch(
             beam_size=beam_size,
             vocab_size=odim,
-            weights=dict(decoder=1.0 - ctc_weight, ctc=ctc_weight, lm=lm_weight if lm else 0.0, length_bonus=0.0,
+            weights=dict(decoder=1.0 - ctc_weight, ctc=ctc_weight, lm=lm_weight if lm else 0.0,
+                         length_bonus=0.3 if lang == "zh-CN" else 0.0,
                          **({"plm": pw} if "plm" in scorers else {})),
             scorers=scorers,
             sos=odim - 1,
@@ -206,7 +218,7 @@ class LipReader:
 
     @staticmethod
     def _clean(text: str) -> str:
-        return " ".join(text.replace("▁", " ").replace("<eos>", "").split())
+        return " ".join(text.replace("<space>", " ").replace("▁", " ").replace("<eos>", "").split())
 
     def read(self, rois: np.ndarray, fast: bool = False) -> tuple[str, float]:
         """Return (UPPERCASE transcript, seconds spent)."""

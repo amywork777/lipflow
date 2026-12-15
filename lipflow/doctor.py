@@ -10,7 +10,7 @@ from .vsr import MODELS
 from .paths import WHO
 
 
-def doctor() -> int:
+def doctor(lang: str = "en") -> int:
     ok = True
 
     def line(good, what, fix=""):
@@ -26,7 +26,18 @@ def doctor() -> int:
         fix_models = "run ./setup.sh"
 
     print("Lipflow doctor\n")
-    for rel, size in [("vsr/model.pth", 900e6), ("lm/model.pth", 200e6), ("face_landmarker.task", 3e6)]:
+    files = [("face_landmarker.task", 3e6)]
+    if lang == "en":
+        files.extend([("vsr/model.pth", 900e6), ("lm/model.pth", 200e6)])
+    else:
+        from .languages import pack_config
+        try:
+            pack_config(MODELS, lang)
+        except (OSError, ValueError) as exc:
+            line(False, f"{lang} language pack", str(exc))
+        else:
+            line(True, f"{lang} files present and character list found (weights untested)")
+    for rel, size in files:
         path = os.path.join(MODELS, rel)
         line(os.path.exists(path) and os.path.getsize(path) > size, f"model file {rel}", fix_models)
 
@@ -42,10 +53,11 @@ def doctor() -> int:
     else:
         _mac_checks(line)
 
-    from .cleanup import Cleaner
-    c = Cleaner()
-    line(True, f"cleanup backend: {c.describe()}"
-         + ("  (set ANTHROPIC_API_KEY or run Ollama for much better accuracy)" if c.backend == "basic" else ""))
+    if lang == "en":
+        from .cleanup import Cleaner
+        c = Cleaner()
+        line(True, f"cleanup backend: {c.describe()}"
+             + ("  (set ANTHROPIC_API_KEY or run Ollama for much better accuracy)" if c.backend == "basic" else ""))
     print("\nAll good." if ok else "\nFix the ✗ items above, then run `lipflow`.")
     return 0 if ok else 1
 
