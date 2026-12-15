@@ -255,8 +255,11 @@ the LLM is told about them.
 
 The Python app can try Spanish (`es`) and Mandarin (`zh-CN`) with camera-only
 models. Live mode uses the Windows or Linux tray. File mode also works on Mac.
-These adapters still need verification with the original checkpoints. The
-Spanish model is general Spanish and has no published Rioplatense score.
+Both original checkpoint pairs produced transcripts on Mac from the Spanish
+and Mandarin clips in the [authors’ silent demo](https://github.com/mpc001/Visual_Speech_Recognition_for_Multiple_Languages/blob/master/doc/vsr_1.gif).
+This file-mode check confirms that the models load and decode. It doesn't
+measure accuracy or cover live capture. The Spanish model is general Spanish
+and has no published Rioplatense score.
 
 For research and evaluation, review the [upstream terms](https://github.com/mpc001/Visual_Speech_Recognition_for_Multiple_Languages/blob/master/LICENSE)
 and download the **visual-only** and **language model** archives from the
