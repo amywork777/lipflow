@@ -5,12 +5,20 @@ name: native-macos
 # and app, and package Lipflow.dmg. Signed and notarized when the Apple secrets are set
 # (see native/App/README.md); otherwise an ad-hoc signed DMG for testing.
 
+# Pushes to main and pull requests, as the other workflows: a push to a PR branch used to start
+# this half-hour build twice (push and pull_request). Other branches: Actions → Run workflow.
 on:
   push:
+    branches: [main]
     paths: ["native/**", ".github/workflows/native-macos.yml", "lipflow/vsr.py", "espnet/**"]
   pull_request:
     paths: ["native/**", ".github/workflows/native-macos.yml", "lipflow/vsr.py", "espnet/**"]
   workflow_dispatch:
+
+# A new push to a pull request cancels its older build; every build of main runs to the end (its DMG).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:

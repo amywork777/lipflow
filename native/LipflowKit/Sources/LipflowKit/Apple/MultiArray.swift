@@ -146,5 +146,65 @@ enum MultiArray {
     static func contiguousFloat32(_ array: MLMultiArray) throws -> MLMultiArray {
         try float32(floats(array), shape: array.shape.map { $0.intValue })
     }
+
+    /// The first `keep` entries of `array` along `axis`, row-major: one strided copy straight out of a
+    /// float32 array's storage (other element types are converted first).
+    static func prefix(_ array: MLMultiArray, axis: Int, keep: Int) -> [Float] {
+        let shape = array.shape.map { $0.intValue }
+        var outShape = shape
+        outShape[axis] = keep
+        let n = outShape.reduce(1, *)
+        if array.dataType == .float32 {
+            let strides = array.strides.map { $0.intValue }
+            return [Float](unsafeUninitializedCapacity: n) { out, initialized in
+                array.withUnsafeBufferPointer(ofType: Float.self) { src in
+                    EncoderBuckets.copyPrefix(src.baseAddress!, shape: shape, strides: strides, axis: axis, keep: keep,
+                                              into: out.baseAddress!)
+                }
+                initialized = n
+            }
+        }
+        let all = floats(array)
+        return [Float](unsafeUninitializedCapacity: n) { out, initialized in
+            all.withUnsafeBufferPointer { src in
+                EncoderBuckets.copyPrefix(src.baseAddress!, shape: shape, strides: contiguousStrides(shape), axis: axis,
+                                          keep: keep, into: out.baseAddress!)
+            }
+            initialized = n
+        }
+    }
+
+    /// The same as a new contiguous float32 array (one copy, from storage to storage, for float32).
+    static func prefixArray(_ array: MLMultiArray, axis: Int, keep: Int) throws -> MLMultiArray {
+        let shape = array.shape.map { $0.intValue }
+        var outShape = shape
+        outShape[axis] = keep
+        let out = try MLMultiArray(shape: outShape.map { NSNumber(value: $0) }, dataType: .float32)
+        var copied = false
+        if array.dataType == .float32 {
+            let strides = array.strides.map { $0.intValue }
+            out.withUnsafeMutableBufferPointer(ofType: Float.self) { dst, dstStrides in
+                guard dstStrides == contiguousStrides(outShape) else { return }
+                array.withUnsafeBufferPointer(ofType: Float.self) { src in
+                    EncoderBuckets.copyPrefix(src.baseAddress!, shape: shape, strides: strides, axis: axis, keep: keep,
+                                              into: dst.baseAddress!)
+                }
+                copied = true
+            }
+        }
+        return copied ? out : try float32(prefix(array, axis: axis, keep: keep), shape: outShape)
+    }
+
+    /// Whether every element of a float32 array is finite.
+    static func allFinite(_ array: MLMultiArray) -> Bool {
+        guard array.dataType == .float32 else { return floats(array).allSatisfy(\.isFinite) }
+        let shape = array.shape.map { $0.intValue }, strides = array.strides.map { $0.intValue }
+        return array.withUnsafeBufferPointer(ofType: Float.self) { ptr in
+            if strides == contiguousStrides(shape) { return UnsafeBufferPointer(rebasing: ptr[0..<array.count]).allSatisfy(\.isFinite) }
+            var ok = true
+            forEachOffset(shape: shape, strides: strides) { _, o in ok = ok && ptr[o].isFinite }
+            return ok
+        }
+    }
 }
 #endif

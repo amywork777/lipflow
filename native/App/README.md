@@ -34,13 +34,14 @@ on top of `native/LipflowKit` (Core ML models, Vision face tracking, beam search
 native/App/
   Package.swift                 executable product "Lipflow" (macOS 14+), depends on ../LipflowKit
   Sources/LipflowAppCore/       pure Swift, no AppKit: push-to-talk timing, cleanup rules and
-                                prompts, clip checks, pixel helpers, history/npy records
+                                prompts, clip checks, pixel helpers, history/npy records,
+                                preview pacing, the face-tracking throttle
   Sources/Lipflow/              the app
     LipflowApp.swift            @main, MenuBarExtra, app delegate, menu
     AppController.swift         wiring: start / stop / cancel, previews, final read, paste
     Hotkey.swift                CGEvent tap (Input Monitoring)
     Camera.swift                AVCaptureSession, Vision anchors, gray face crops, HUD thumbnails
-    Dictation.swift             the model queue: load, preview every 0.45 s, final read
+    Dictation.swift             the model queue: load, paced previews, final read
     Cleaner.swift               Apple Intelligence, Claude over HTTPS, Keychain, offline rules
     HUD.swift                   the floating panel (NSPanel + SwiftUI)
     Paster.swift                clipboard + ⌘V, then restore the clipboard (Accessibility)
@@ -85,7 +86,17 @@ swift test --package-path native/App
 
 During development, `LIPFLOW_MODELS=/path/to/compiled/models` points the app at a folder of
 `.mlmodelc` + `tokens.txt` instead of the bundle, and `LIPFLOW_HOME` moves the data folder (as in
-the Python app). Logs: `log stream --predicate 'subsystem == "com.lipflow.app"'`.
+the Python app). Logs: `log stream --info --predicate 'subsystem BEGINSWITH "com.lipflow"'`.
+
+Where the time goes, from the log:
+- After each dictation, one line splits the final read into its steps: waiting behind a live preview,
+  crops, encode (with the encoder length and compute units), beam, cleanup (and which one), total.
+  The same line gives Vision's time per tracked frame.
+- "text ready … s after letting go of the key" adds the 0.4 s tail.
+- "first frame … s after the key" (category camera) is how much of the start of a dictation the
+  camera missed: short when it was already open, longer when it had closed after 45 s idle.
+- Once per app version, after the encoder lengths are prewarmed, the log says where Core ML plans
+  to run the encoder, e.g. "Neural Engine 97%, CPU 3%".
 
 ## Signed and notarized releases: GitHub secrets
 

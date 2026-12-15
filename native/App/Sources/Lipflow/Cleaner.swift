@@ -33,6 +33,17 @@ final class Cleaner: @unchecked Sendable {
         }
     }
 
+    /// When a dictation starts, the cleanup (the last step before the paste) gets ready while you
+    /// talk instead of after you let go: Apple's model loads and reads its instructions, or the
+    /// connection to Claude is opened.
+    static func prepareForNextClean() {
+        switch backend(for: Prefs.cleanup) {
+        case .apple: AppleCleanup.prepare(instructions: Prompts.smallInstructions)
+        case .claude: ClaudeClient.warmUp()
+        case .basic: break
+        }
+    }
+
     func clean(_ raw: [String], context: String) -> Output {
         let words = Storage.loadWords()
         let candidates = TextRules.prepare(raw, words: words)
@@ -79,6 +90,16 @@ final class Cleaner: @unchecked Sendable {
 }
 
 enum ClaudeClient {
+    /// Opens the HTTPS connection (or keeps it open) so the request after you let go skips DNS,
+    /// TCP and TLS: roughly 0.1 s on a home network after a pause, more on a slow one. URLSession
+    /// reuses the connection for `complete`. A HEAD without the key: nothing is sent or billed,
+    /// and the "405 Method Not Allowed" it gets back is expected.
+    static func warmUp() {
+        var request = URLRequest(url: ClaudeAPI.endpoint, timeoutInterval: 5)
+        request.httpMethod = "HEAD"
+        URLSession.shared.dataTask(with: request) { _, _, _ in }.resume()
+    }
+
     /// `POST /v1/messages`; nil on any error, refusal or timeout (the caller falls back to the rules).
     static func complete(system: String, prompt: String, apiKey: String) async -> String? {
         var request = URLRequest(url: ClaudeAPI.endpoint, timeoutInterval: ClaudeAPI.timeout)
@@ -122,6 +143,14 @@ enum AppleCleanup {
         #endif
         return nil
     }
+
+    static func prepare(instructions: String) {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            AppleModel.prepare(instructions: instructions)
+        }
+        #endif
+    }
 }
 
 #if canImport(FoundationModels)
@@ -132,11 +161,25 @@ enum AppleModel {
         return false
     }
 
+    /// A session made at the start of the dictation, already prewarmed, with the instructions it
+    /// was made with. Used once: each cleanup starts from a fresh transcript, as before.
+    private static let prepared = Locked<(instructions: String, session: LanguageModelSession)?>(nil)
+
+    static func prepare(instructions: String) {
+        let session = LanguageModelSession(instructions: instructions)
+        session.prewarm()  // loads the model and processes the instructions in the background
+        prepared.set((instructions, session))
+    }
+
     static func respond(instructions: String, prompt: String) async -> String? {
         do {
             // VERIFY: LanguageModelSession(instructions: String) and GenerationOptions(temperature:)
             // as named in the shipping macOS 26 SDK.
-            let session = LanguageModelSession(instructions: instructions)
+            let ready = prepared.mutate { value -> LanguageModelSession? in
+                defer { value = nil }
+                return value?.instructions == instructions ? value?.session : nil
+            }
+            let session = ready ?? LanguageModelSession(instructions: instructions)
             let response = try await session.respond(to: prompt, options: GenerationOptions(temperature: 0))
             return response.content
         } catch {
