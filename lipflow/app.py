@@ -18,6 +18,7 @@ from AppKit import (
 from Foundation import NSObject
 from PyObjCTools import AppHelper
 
+from . import emoji
 from .camera import Camera, Recording, mouth_view
 from .cleanup import CHOICES, Cleaner, unavailable
 from .face import mouth_rois
@@ -479,6 +480,10 @@ class Lipflow(NSObject):
             ui(self.onboarding.clip_done, False, f"{problem[0]}. {problem[1]}.")
             ui(self.hud.hide)
             return
+        faces = emoji.faces_of(rec) if self.onboarding is None and self.settings.get("face_emoji", True) else []
+        if problem and faces and problem[0] == "No lip movement":
+            self._type_emoji(faces)
+            return
         if problem:
             print(f"[lipflow] skipped {rec.duration:.1f}s clip ({len(rec.ts)} frames, face in "
                   f"{rec.face_ratio:.0%}): {problem[0]}")
@@ -501,11 +506,15 @@ class Lipflow(NSObject):
         t_beam = time.time() - t0 - t_enc
         if not candidates or not candidates[0]:
             print(f"[lipflow] {rec.duration:.1f}s clip: nothing read")
+            if faces:
+                self._type_emoji(faces)
+                return
             ui(self.hud.show, "error", "Couldn't read that", "Try again, a little slower", 2.2)
             return
         ui(self.hud.set_text, candidates[0].lower())
         ctx = getattr(self, "ctx", None)
         text = self.cleaner(candidates, context=" ".join(self.context[-3:]), names=ctx.names if ctx else None)
+        text = emoji.add_emoji(text, faces)
         t_all = time.time() - t0
         if ctx and ctx.names:
             print(f"[lipflow] context: {ctx.app}, {len(ctx.names)} names")
@@ -529,6 +538,15 @@ class Lipflow(NSObject):
                 ui(lambda: Watcher(ctx.element, ctx.value, out, rois, candidates).start())
         else:
             ui(copy_text, text)
+        ui(self.hud.show, "done", "Pasted" if self.opts.paste else "Copied", text, 2.4)
+
+    @objc.python_method
+    def _type_emoji(self, faces: "list[tuple[str, float | None]]"):
+        text = "".join(e for e, _ in faces)
+        print(f"[lipflow] face only → typed: {text!r}")
+        out = " " + text if self.last_paste_at and time.time() - self.last_paste_at < JOIN_WINDOW else text
+        self.last_output, self.last_paste_at = text, time.time()
+        ui(paste_text if self.opts.paste else copy_text, out if self.opts.paste else text)
         ui(self.hud.show, "done", "Pasted" if self.opts.paste else "Copied", text, 2.4)
 
     @objc.python_method

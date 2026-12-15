@@ -51,6 +51,7 @@ class FaceTracker:
             num_faces=1,
             min_face_detection_confidence=0.5,
             min_tracking_confidence=0.5,
+            output_face_blendshapes=True,
         )
         self._lm = vision.FaceLandmarker.create_from_options(opts)
         self._last_ts = -1
@@ -64,17 +65,21 @@ class FaceTracker:
             return None
         h, w = frame_bgr.shape[:2]
         pts = np.array([(p.x * w, p.y * h) for p in res.face_landmarks[0]], dtype=np.float32)
-        return FaceObs(pts)
+        blend = None
+        if res.face_blendshapes:
+            blend = np.array([c.score for c in res.face_blendshapes[0]], dtype=np.float32)
+        return FaceObs(pts, blend)
 
     def close(self):
         self._lm.close()
 
 
 class FaceObs:
-    __slots__ = ("pts",)
+    __slots__ = ("pts", "blend")
 
-    def __init__(self, pts: np.ndarray):
+    def __init__(self, pts: np.ndarray, blend: "np.ndarray | None" = None):
         self.pts = pts
+        self.blend = blend
 
     @property
     def anchors(self) -> np.ndarray:
@@ -88,6 +93,15 @@ class FaceObs:
         p = self.pts
         width = np.linalg.norm(p[61] - p[291]) + 1e-6
         return float(np.linalg.norm(p[_UPPER_INNER] - p[_LOWER_INNER]) / width)
+
+    @property
+    def corner_drop(self) -> float:
+        """Mouth corners below the middle of the lips, over the eye distance. Rises in a frown."""
+        p = self.pts
+        # Project onto the face's vertical axis so head tilt doesn't hide a frown.
+        dx, dy = p[263] - p[33]
+        x, y = (p[61] + p[291] - p[_UPPER_INNER] - p[_LOWER_INNER]) / 2
+        return float((dx * y - dy * x) / (dx * dx + dy * dy + 1e-6))
 
     @property
     def outer_lips(self) -> np.ndarray:
