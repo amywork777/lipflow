@@ -26,7 +26,21 @@ def doctor() -> int:
         fix_models = "run ./setup.sh"
 
     print("Lipflow doctor\n")
-    for rel, size in [("vsr/model.pth", 900e6), ("lm/model.pth", 200e6), ("face_landmarker.task", 3e6)]:
+    from . import langpack
+    try:
+        pack = langpack.load()
+    except langpack.LanguagePackError as e:
+        line(False, f"language pack: {e}", "or use --lang with one of: " + ", ".join(langpack.available()))
+        pack = None
+    if pack is not None and not pack.is_english:
+        missing = pack.missing_files()
+        line(not missing, f"language pack '{pack.code}' ({pack.name}) in {pack.root}",
+             "missing: " + ", ".join(os.path.relpath(m, pack.root) for m in missing) +
+             f". To fix: {langpack.weights_help(pack.code, pack.root)}")
+        files = [("face_landmarker.task", 3e6)]
+    else:
+        files = [("vsr/model.pth", 900e6), ("lm/model.pth", 200e6), ("face_landmarker.task", 3e6)]
+    for rel, size in files:
         path = os.path.join(MODELS, rel)
         line(os.path.exists(path) and os.path.getsize(path) > size, f"model file {rel}", fix_models)
 

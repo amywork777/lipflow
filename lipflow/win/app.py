@@ -452,11 +452,16 @@ class Lipflow:
         self.ui(self._set_state, "Ready")
         if self.settings.get("whisper"):
             self.jobs.put(("whisper",))
-        if self.opts.onboard or not self.settings.get("onboarded"):
+        if self.opts.onboard or (not self.settings.get("onboarded") and self._offers_setup()):
             self.ui(self.hud.hide)
             self.ui(self.show_setup)
         else:
             self.ui(self.hud.show, "done", "Lipflow is ready", f"Hold {self.key_name} and mouth your words", 2.5)
+
+    def _offers_setup(self) -> bool:
+        """First-run setup trains your face and phrasing, which only the English pack supports."""
+        pack = getattr(self.reader, "pack", None)
+        return pack is None or pack.personal
 
     @property
     def whisper_on(self) -> bool:

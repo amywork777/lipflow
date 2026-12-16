@@ -234,3 +234,12 @@ def test_intel_mac_encoder_stays_on_cpu(monkeypatch):
     assert vsr.pick_encoder_device().type == "cpu"
     monkeypatch.setattr(vsr.platform, "machine", lambda: "arm64")
     assert vsr.pick_encoder_device().type == "mps"
+
+
+def test_non_english_cleanup_uses_no_english_rules(monkeypatch):
+    from lipflow.cleanup import basic_cleanup, system_prompt
+    assert basic_cleanup("HOLA COMO ESTAS", english=False) == "Hola como estas."
+    assert basic_cleanup("what time is it", english=True) == "What time is it?"
+    assert system_prompt("en", "English").endswith("sentence case.")  # unchanged for English
+    es = system_prompt("es", "Spanish")
+    assert "speaking Spanish, not English" in es and "¿" in es

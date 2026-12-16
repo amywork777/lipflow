@@ -251,6 +251,29 @@ in the Lipflow menu → *Edit custom words*, one per line (`~/Library/Applicatio
 A guess that contains one of your words wins over the others and gets your capitalization, and
 the LLM is told about them.
 
+## Other languages
+
+Lipflow reads English out of the box. Other languages are *language packs*: a folder `models/<lang>/` with its own visual model, token list and language model. English keeps using `models/vsr` and `models/lm`, so nothing changes for existing installs.
+
+```
+models/es/
+    lang.json          optional: {"name": "Spanish", "tokens": "char_list", "decode": {"lm_weight": 0.4}}
+    vsr/model.pth      visual model
+    vsr/model.json     its config (character models carry their `char_list` here)
+    lm/model.pth       language model (optional; leave out lm/ to decode without one)
+    lm/model.json
+```
+
+**Getting the Spanish weights.** They're research-only, so Lipflow doesn't host or bundle them. From the CMU-MOSEAS section of the [Model Zoo](https://github.com/mpc001/Visual_Speech_Recognition_for_Multiple_Languages#model-zoo), download the Spanish visual-only model (44.5% WER on its own benchmark) and the Spanish language model, and drop their `model.pth` / `model.json` into `models/es/vsr/` and `models/es/lm/`. Then create `models/es/lang.json`:
+
+```json
+{"name": "Spanish", "tokens": "char_list", "decode": {"lm_weight": 0.4, "ctc_weight": 0.1}}
+```
+
+Expect it to be rough: speak slower than you normally would, face the camera in good light, and keep each take short. `doctor --lang es` tells you which file is missing and where it goes.
+
+Then `uv run lipflow --lang es` (or set `LIPFLOW_LANG=es`), and `uv run lipflow doctor --lang es` to check the files. The cleanup step tells the LLM which language to expect and skips English-only steps (name snapping, the on-device English model). Training on your face and phrasing is English-only for now. See `lipflow/langpack.py` for the details.
+
 ## Using it
 
 | Do this | To |

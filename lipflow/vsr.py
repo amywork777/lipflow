@@ -20,6 +20,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from . import langpack  # noqa: E402
 from espnet.asr.asr_utils import add_results_to_json, get_model_conf  # noqa: E402
 from espnet.nets.batch_beam_search import BatchBeamSearch  # noqa: E402
 from espnet.nets.lm_interface import dynamic_import_lm  # noqa: E402
@@ -54,7 +55,7 @@ def _load_weights(module: torch.nn.Module, path: str):
     Copied into the module's own tensors rather than memory-mapped and assigned: either of those
     keeps the checkpoint's memory instead of freeing it, and glibc then hands every encode fresh
     pages (~1M page faults per 20 clips, 10-15% slower encoding) instead of reusing freed heap."""
-    module.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    module.load_state_dict(langpack.unwrap_checkpoint(torch.load(path, map_location="cpu", weights_only=True)))
 
 
 def apple_gpu() -> bool:
@@ -73,23 +74,36 @@ def pick_encoder_device(pref: str = "auto") -> torch.device:
 
 
 class LipReader:
-    def __init__(self, device: str = "auto", beam_size: int = 20, lm_weight: float = 0.3,
-                 ctc_weight: float = 0.1, use_lm: bool = True, personal_weight: "float | None" = None,
-                 personal: bool = True):
+    def __init__(self, device: str = "auto", beam_size: int = 20, lm_weight: "float | None" = None,
+                 ctc_weight: "float | None" = None, use_lm: bool = True, personal_weight: "float | None" = None,
+                 personal: bool = True, lang: "str | None" = None):
+        # Which language's models to load (see langpack.py); None means --lang / LIPFLOW_LANG / English.
+        self.pack = langpack.load(lang)
+        self.lang = self.pack.code
+        lm_weight = self.pack.decode.get("lm_weight", 0.3) if lm_weight is None else lm_weight
+        ctc_weight = self.pack.decode.get("ctc_weight", 0.1) if ctc_weight is None else ctc_weight
+        # The face and phrasing models you train are copies of the English models: never load them
+        # on top of another language's weights.
+        personal = personal and self.pack.personal
         # The 3D-conv + conformer encoder is 17x faster on the Apple GPU; beam search is
         # thousands of tiny ops and runs faster on CPU, so the two are split.
         self.enc_device = pick_encoder_device(device)
         self.device = torch.device("cuda") if self.enc_device.type == "cuda" else torch.device("cpu")
-        with open(os.path.join(MODELS, "vsr", "model.json"), "rb") as f:
+        missing = self.pack.missing_files()
+        if missing:
+            raise FileNotFoundError(
+                f"Missing model files for language '{self.lang}':\n  " + "\n  ".join(missing)
+                + ("\nRun the setup script (setup.sh / setup.ps1) to download them." if self.pack.is_english else ""))
+        with open(self.pack.vsr_conf, "rb") as f:
             confs = json.load(f)
-        args = argparse.Namespace(**(confs if isinstance(confs, dict) else confs[2]))
-        units = os.path.join(os.path.dirname(__file__), "unigram5000_units.txt")
-        self.token_list = ["<blank>"] + [l.split()[0] for l in open(units, encoding="utf-8").read().splitlines()] + ["<eos>"]
+        conf = confs if isinstance(confs, dict) else confs[2]
+        args = argparse.Namespace(**conf)
+        self.token_list = self.pack.token_list(conf)
         odim = len(self.token_list)
 
         with _skip_init():
             self.model = E2E(odim, args)
-        _load_weights(self.model, os.path.join(MODELS, "vsr", "model.pth"))
+        _load_weights(self.model, self.pack.vsr_weights)
         # Your face: a fine-tuned copy of the visual model from onboarding (only the changed tensors)
         self.personal_vsr = False
         from .paths import PERSONAL_LM, PERSONAL_VSR
@@ -102,9 +116,9 @@ class LipReader:
 
         scorers = self.model.scorers()
         lm = None
-        if use_lm and lm_weight > 0:
-            lm_path = os.path.join(MODELS, "lm", "model.pth")
-            lm_args = get_model_conf(lm_path, os.path.join(MODELS, "lm", "model.json"))
+        if use_lm and lm_weight > 0 and os.path.exists(self.pack.lm_weights):
+            lm_path = self.pack.lm_weights
+            lm_args = get_model_conf(lm_path, self.pack.lm_conf)
             lm_class = dynamic_import_lm(getattr(lm_args, "model_module", "default"), lm_args.backend)
             with _skip_init():
                 lm = lm_class(odim, lm_args)
@@ -206,7 +220,8 @@ class LipReader:
 
     @staticmethod
     def _clean(text: str) -> str:
-        return " ".join(text.replace("▁", " ").replace("<eos>", "").split())
+        # "▁" marks a word start in subword models, "<space>" in character models
+        return " ".join(text.replace("▁", " ").replace("<space>", " ").replace("<eos>", "").split())
 
     def read(self, rois: np.ndarray, fast: bool = False) -> tuple[str, float]:
         """Return (UPPERCASE transcript, seconds spent)."""
