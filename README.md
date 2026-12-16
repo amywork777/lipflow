@@ -111,6 +111,10 @@ Then open **Lipflow** from the Start menu. It lives in the system tray (the pink
 clock; click ^ if it's hidden). The first launch opens the same setup as on a Mac, minus
 permissions: your Wispr Flow words, 24 practice sentences, then training on your face.
 
+If `lipflow doctor` stops with `OSError: [WinError 1114] ... c10.dll`, the PC is missing the
+Microsoft Visual C++ runtime that PyTorch needs (common on a fresh Windows install). Install the
+[Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe), restart, and run it again.
+
 How it differs from the Mac version:
 
 - **Key:** hold **Right Ctrl** (change it in the tray menu → *Push-to-talk key*: Right Alt / AltGr,

@@ -30,7 +30,15 @@ def doctor() -> int:
         path = os.path.join(MODELS, rel)
         line(os.path.exists(path) and os.path.getsize(path) > size, f"model file {rel}", fix_models)
 
-    import torch
+    try:
+        import torch
+    except OSError as e:  # on a fresh Windows, torch's DLLs fail to load without the Visual C++ runtime
+        line(False, f"torch failed to load: {e}",
+             "on Windows, install the Microsoft Visual C++ Redistributable (x64): "
+             "https://aka.ms/vs/17/release/vc_redist.x64.exe, restart, then run doctor again"
+             if sys.platform == "win32" else "reinstall the dependencies with `uv sync`")
+        print("\nFix the ✗ items above, then run `lipflow`.")
+        return 1
     dev = "cuda (NVIDIA GPU)" if torch.cuda.is_available() else \
         "mps (Apple GPU)" if torch.backends.mps.is_available() and platform.machine() == "arm64" else "cpu"
     line(True, f"torch {torch.__version__}, encoder on {dev}")
