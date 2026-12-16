@@ -93,6 +93,10 @@ def train(epochs: int = 3, lr: float = 3e-5, bs: int = 32, max_general_loss: flo
     from espnet.asr.asr_utils import get_model_conf, torch_load
     from espnet.nets.lm_interface import dynamic_import_lm
     from .vsr import LipReader
+    from . import langpack
+    if langpack.normalize(None) != langpack.DEFAULT_LANG:
+        raise RuntimeError("Training on your face / phrasing is English-only for now: "
+                           "run it without --lang (or LIPFLOW_LANG), or see lipflow/langpack.py.")
 
     random.seed(seed)
     torch.manual_seed(seed)

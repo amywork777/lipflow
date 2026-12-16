@@ -92,6 +92,10 @@ DEFAULT_SCOPE = "frontend+encoder1"
 def finetune(clips: list[dict], epochs: int = 6, lr: float = 1e-4, scope: str = DEFAULT_SCOPE,
              reader: LipReader | None = None, log=print, seed: int = 0, on_epoch=None) -> LipReader:
     """clips: [{'rois': (T,96,96) uint8, 'text': str}]. Returns the adapted reader (in memory)."""
+    from . import langpack
+    if langpack.normalize(None) != langpack.DEFAULT_LANG:
+        raise RuntimeError("Training on your face / phrasing is English-only for now: "
+                           "run it without --lang (or LIPFLOW_LANG), or see lipflow/langpack.py.")
     random.seed(seed)
     torch.manual_seed(seed)
     reader = reader or LipReader(beam_size=10, personal=False)

@@ -45,6 +45,7 @@ def main(argv=None):
     r.add_argument("--camera", default="auto",
                    help="'auto' (the built-in camera), a camera number, part of a camera's name (Mac), "
                         "or a video file")
+    r.add_argument("--lang", help="language pack in models/<lang>/ (default: en, or LIPFLOW_LANG)")
     r.add_argument("--copy-only", action="store_true", help="copy to the clipboard instead of pasting")
     r.add_argument("--no-preview", action="store_true", help="don't show live words while you talk")
 
@@ -53,12 +54,15 @@ def main(argv=None):
     f.add_argument("--start", type=float, default=0.0)
     f.add_argument("--end", type=float, default=None)
     f.add_argument("--beam", type=int, default=10)
+    f.add_argument("--lang", help="language pack in models/<lang>/ (default: en, or LIPFLOW_LANG)")
     f.add_argument("--cleanup", default="auto", choices=["auto", "claude", "codex", "local", "ollama", "basic", "none"])
 
-    sub.add_parser("doctor", help="check permissions, camera and model files")
+    d = sub.add_parser("doctor", help="check permissions, camera and model files")
+    d.add_argument("--lang", help="check this language pack (default: en, or LIPFLOW_LANG)")
     b = sub.add_parser("bench", help="measure accuracy and speed on the sample sentences (needs --samples)")
     b.add_argument("--beam", type=int, default=4, help="beam size (the app's default is 4)")
     b.add_argument("--limit", type=int, default=0, help="only the first N sentences")
+    b.add_argument("--lang", help="language pack in models/<lang>/ (default: en, or LIPFLOW_LANG)")
     b.add_argument("--personal", action="store_true", help="include your face and phrase models")
     sub.add_parser("onboard", help="open the setup window (permissions, Wispr import, train on your face)")
     sub.add_parser("train-lm", help="fine-tune the language model on your imported phrases")
@@ -79,6 +83,14 @@ def main(argv=None):
         argv.insert(0, "run")
     args = p.parse_args(argv)
     cmd = args.cmd
+
+    if getattr(args, "lang", None):
+        from . import langpack
+        try:
+            os.environ["LIPFLOW_LANG"] = langpack.normalize(args.lang)  # read by LipReader and Cleaner
+        except langpack.LanguagePackError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(2)
 
     if cmd in TRIGGERS:
         if sys.platform != "linux":

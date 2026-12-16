@@ -162,7 +162,27 @@ def within_guesses(out: str, candidates: list[str], strict: bool, known=None, ma
     return max_edits is None or _edits(words, top) <= max_edits
 
 
-def basic_cleanup(text: str) -> str:
+def system_prompt(lang_code: str = "en", lang_name: str = "English") -> str:
+    """The cleanup instructions, with a note when the speaker isn't speaking English."""
+    if lang_code == "en":
+        return SYSTEM
+    return SYSTEM + (
+        f"\n\nLanguage: the speaker is speaking {lang_name}, not English. The candidates are {lang_name} text "
+        f"(no accents, no punctuation). Choose and fix words as {lang_name} words, restore the accents and "
+        f"punctuation {lang_name} uses (such as opening ¿ and ¡ where the language has them), and reply in "
+        f"{lang_name}. The letter-confusion list above still applies to what the mouth looks like; ignore "
+        f"any rule that is only about English.")
+
+
+def basic_cleanup(text: str, english: bool = True) -> str:
+    """Sentence case and end punctuation. The English rules (I, numbers as digits, question words)
+    only apply when english=True; other languages just get a capital and a full stop."""
+    if not english:
+        t = text.strip().lower()
+        if not t:
+            return ""
+        t = t[0].upper() + t[1:]
+        return t if t[-1] in ".?!" else t + "."
     t = numbers_to_digits(text.strip().lower())
     if not t:
         return ""
@@ -207,6 +227,12 @@ def unavailable(backend: str) -> "str | None":
 
 class Cleaner:
     def __init__(self, backend: str = "auto"):
+        from . import langpack
+        self.lang = langpack.normalize(None)  # --lang / LIPFLOW_LANG / English
+        try:
+            self.lang_name = langpack.load(self.lang).name
+        except langpack.LanguagePackError:  # LipReader reports the missing pack; don't fail here too
+            self.lang_name = self.lang
         self.backend = self._pick(backend)
         self.model = None
         self._client = None
@@ -246,11 +272,12 @@ class Cleaner:
             print(f"[cleanup] can't use {backend} ({why}); picking automatically")
         if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
             return "claude"
-        try:
-            import mlx_lm  # noqa: F401  (Apple Silicon only)
-            return "local"
-        except ImportError:
-            pass
+        if self.lang == "en":  # the on-device model's prompt and examples are English-only
+            try:
+                import mlx_lm  # noqa: F401  (Apple Silicon only)
+                return "local"
+            except ImportError:
+                pass
         if self._ollama_up():
             return "ollama"
         return "basic"
@@ -261,6 +288,9 @@ class Cleaner:
             from mlx_lm import load
             self._mlx = load(self.model)
             self._local(["HELLO"], "")
+
+    def system(self) -> str:
+        return system_prompt(self.lang, self.lang_name)
 
     def describe(self) -> str:
         return f"{self.backend}" + (f" ({self.model})" if self.model else "")
@@ -284,8 +314,9 @@ class Cleaner:
         self._words = words
         candidates = [c for c in candidates if c.strip()]
         # names look like other words on the lips (Miguel → MCCALL); snap them before ranking
-        candidates = list(dict.fromkeys(snap_names(c, words, self.is_common) for c in candidates))
-        if self.personal:
+        if self.lang == "en":  # name-snapping uses an English word list
+            candidates = list(dict.fromkeys(snap_names(c, words, self.is_common) for c in candidates))
+        if self.personal and self.lang == "en":  # your phrasing model is trained on English
             candidates = self.personal.rerank(candidates)
             self._similar = self.personal.similar(" ".join(candidates[:2]))
         else:
@@ -308,13 +339,13 @@ class Cleaner:
         except Exception as e:  # never lose a dictation to a network hiccup
             print(f"[cleanup] {self.backend} failed ({e.__class__.__name__}: {e}); using basic cleanup")
             out = None
-        return vocab.apply_case((out or basic_cleanup(candidates[0])).strip(), words)
+        return vocab.apply_case((out or basic_cleanup(candidates[0], self.lang == "en")).strip(), words)
 
     def _claude(self, candidates: list[str], context: str) -> "str | None":
         resp = self._client.beta.messages.create(
             model=self.model,
             max_tokens=1024,
-            system=SYSTEM,
+            system=self.system(),
             output_config={"effort": "low"},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
@@ -327,7 +358,7 @@ class Cleaner:
     def _codex(self, candidates: list[str], context: str) -> "str | None":
         """One non-interactive `codex exec` turn on your ChatGPT plan. It runs read-only in an empty
         folder, so it can't touch your files or pick up a project's AGENTS.md, and leaves no session."""
-        prompt = f"{SYSTEM}\n\n{_user_prompt(candidates, context, self._words, self._similar)}"
+        prompt = f"{self.system()}\n\n{_user_prompt(candidates, context, self._words, self._similar)}"
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "reply.txt")
             executable = codex_executable()
@@ -368,7 +399,7 @@ class Cleaner:
             "model": self.model,
             "stream": False,
             "think": False,
-            "messages": [{"role": "system", "content": SYSTEM},
+            "messages": [{"role": "system", "content": self.system()},
                          {"role": "user", "content": _user_prompt(candidates, context, self._words, self._similar)}],
             "options": {"temperature": 0},
         })
