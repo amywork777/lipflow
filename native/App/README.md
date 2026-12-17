@@ -20,6 +20,7 @@ on top of `native/LipflowKit` (Core ML models, Vision face tracking, beam search
   grayscale crop of the face (as the Python app does).
 - **HUD:** a floating pill at the top centre of the screen with a mirrored close-up of your lips,
   the tracked lip contour, a lip-motion meter and the live words (Liquid Glass on macOS 26).
+  *Show Lip Preview* in the menu hides the close-up; the pill, meter and live words stay.
 - **Cleanup** of the raw lip-reading guesses, in Settings:
   - *Automatic:* Apple Intelligence (macOS 26, on device) → Claude if you saved an API key → offline rules.
   - *Apple Intelligence*, *Claude* (your Anthropic API key, kept in the Keychain), or *Off* (offline rules).
