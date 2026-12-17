@@ -6,6 +6,7 @@ enum PrefKey {
     static let camera = "cameraID"
     static let cleanup = "cleanup"
     static let showLiveWords = "showLiveWords"
+    static let showLipPreview = "showLipPreview"
     static let saveClips = "saveClips"
     static let onboarded = "onboarded"
     static let askedInputMonitoring = "askedInputMonitoring"
@@ -26,6 +27,7 @@ enum Prefs {
             PrefKey.camera: "auto",
             PrefKey.cleanup: CleanupChoice.automatic.rawValue,
             PrefKey.showLiveWords: true,
+            PrefKey.showLipPreview: true,
             PrefKey.saveClips: false,
             PrefKey.onboarded: false,
             PrefKey.askedInputMonitoring: false,

@@ -146,11 +146,12 @@ final class HUD {
 
 struct HUDView: View {
     @ObservedObject var model: HUDModel
+    @AppStorage(PrefKey.showLipPreview) private var showLipPreview = true
 
     var body: some View {
         VStack(spacing: Space.xs) {
             PillView(model: model)
-            if model.mode == .listening, let frame = model.frame {
+            if showLipPreview, model.mode == .listening, let frame = model.frame {
                 MouthView(frame: frame)
                     .transition(.opacity)
             }

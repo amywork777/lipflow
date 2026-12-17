@@ -53,6 +53,7 @@ private struct MenuContent: View {
     @ObservedObject var controller: AppController
     @AppStorage(PrefKey.ptt) private var keyRaw = PTTKey.rightOption.rawValue
     @AppStorage(PrefKey.cleanup) private var cleanupRaw = CleanupChoice.automatic.rawValue
+    @AppStorage(PrefKey.showLipPreview) private var showLipPreview = true
     @AppStorage(PrefKey.onboarded) private var onboarded = false
 
     private var key: PTTKey { PTTKey(rawValue: keyRaw) ?? .rightOption }
@@ -77,6 +78,7 @@ private struct MenuContent: View {
         } label: {
             Text("Cleanup: \(Cleaner.summary(for: cleanup))")
         }
+        Toggle("Show Lip Preview", isOn: $showLipPreview)
         Divider()
         Button("About Lipflow") { controller.showAbout() }
         Button("Settings…") { controller.showSettings() }
